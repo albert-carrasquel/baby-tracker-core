@@ -100,11 +100,11 @@
   - *Verificacion*: tests Vitest de calculo de ultima toma + verificacion en UI al editar o borrar.
 
 ## Slice 6: Salud, Crecimiento y Notas para Pediatra
-- [ ] **S6-T1: Temperatura y Medicacion**
+- [x] **S6-T1: Temperatura y Medicacion**
   - Formularios rapidos para Temperatura (`health_temp`: valor en °C + hora) y Medicacion (`health_med`: `medName` + `dose` + hora).
   - *Cubre*: Sec. 3.4, Sec. 6.
   - *Verificacion*: registro offline, visualizacion en timeline diaria, edicion y borrado (`deletedAt`).
-- [ ] **S6-T2: Peso, Talla y Notas rapidas**
+- [x] **S6-T2: Peso, Talla y Notas rapidas**
   - Formulario de Crecimiento (`health_growth`: peso kg / talla cm con fecha) con vista de historial cronologico simple.
   - Formulario de Notas rapidas (`note`: texto corto asociado a momento o dia para comentar con el pediatra).
   - *Cubre*: Sec. 3.4, Sec. 6, Sec. 4 (sin graficos clinicos avanzados).

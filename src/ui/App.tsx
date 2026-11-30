@@ -15,6 +15,7 @@ import {
   sumIntervalsMs,
   type ActiveBreastTimer,
 } from '../domain/feeding';
+import { getGrowthHistory } from '../domain/health';
 import {
   SLEEP_KIND_ICONS,
   SLEEP_KIND_LABELS,
@@ -45,6 +46,11 @@ import {
   type EditableFeedingEvent,
   type FeedingSheetResult,
 } from './FeedingSheet';
+import {
+  HealthSheet,
+  type EditableHealthEvent,
+  type HealthSheetResult,
+} from './HealthSheet';
 import { SleepSheet, type SleepSheetResult } from './SleepSheet';
 import './App.css';
 
@@ -103,6 +109,9 @@ export function App() {
   const [feedingOpen, setFeedingOpen] = useState(false);
   const [editingFeeding, setEditingFeeding] =
     useState<EditableFeedingEvent | null>(null);
+  const [healthOpen, setHealthOpen] = useState(false);
+  const [editingHealth, setEditingHealth] =
+    useState<EditableHealthEvent | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const loadLocalState = useCallback(async () => {
@@ -247,6 +256,30 @@ export function App() {
     void loadLocalState();
   };
 
+  const handleHealthSheetClose = () => {
+    setHealthOpen(false);
+    setEditingHealth(null);
+  };
+
+  const handleHealthDone = (result: HealthSheetResult) => {
+    setHealthOpen(false);
+    setEditingHealth(null);
+    if (result.action === 'created') {
+      const labels: Record<EditableHealthEvent['type'], string> = {
+        health_temp: 'Temperatura guardada',
+        health_med: 'Medicación guardada',
+        health_growth: 'Medición guardada',
+        note: 'Nota guardada',
+      };
+      setToast(labels[result.kind]);
+    } else if (result.action === 'updated') {
+      setToast('Registro actualizado');
+    } else {
+      setToast('Registro eliminado');
+    }
+    void loadLocalState();
+  };
+
   const handleQuickFinishSleep = async () => {
     if (activeSleepTimer === null) return;
     try {
@@ -268,6 +301,7 @@ export function App() {
   const sleepSummary = getSleepStatusSummary(events, activeSleepTimer, nowMs);
   const feedingSummary = getLastFeedingSummary(events, activeBreastTimer, nowMs);
   const lastUsedBreastSide = getLastUsedBreastSide(events, activeBreastTimer);
+  const growthHistory = getGrowthHistory(events);
   const todayKey = toLocalDateKey(new Date(nowMs).toISOString());
   const todayEvents = getActiveEventsForLocalDate(events, todayKey);
 
@@ -414,6 +448,7 @@ export function App() {
                   onSelectDiaper={(diaper) => setEditingDiaper(diaper)}
                   onSelectSleep={(sleep) => setEditingSleep(sleep)}
                   onSelectFeeding={(feeding) => setEditingFeeding(feeding)}
+                  onSelectHealth={(health) => setEditingHealth(health)}
                 />
               ))
             )}
@@ -446,7 +481,14 @@ export function App() {
             setDiaperOpen(true);
           }}
         />
-        <QuickActionButton icon="📝" label="Salud" />
+        <QuickActionButton
+          icon="📝"
+          label="Salud"
+          onClick={() => {
+            setEditingHealth(null);
+            setHealthOpen(true);
+          }}
+        />
       </nav>
 
       {(diaperOpen || editingDiaper !== null) && (
@@ -490,6 +532,18 @@ export function App() {
         />
       )}
 
+      {(healthOpen || editingHealth !== null) && (
+        <HealthSheet
+          key={editingHealth?.id ?? 'health-sheet'}
+          store={getDefaultEventStore()}
+          growthHistory={growthHistory}
+          initialEvent={editingHealth ?? undefined}
+          onSelectGrowth={(item) => setEditingHealth(item)}
+          onClose={handleHealthSheetClose}
+          onDone={handleHealthDone}
+        />
+      )}
+
       {toast && (
         <div className="toast" role="status" aria-live="polite">
           {toast}
@@ -524,8 +578,15 @@ function TimelineItem(props: {
   onSelectDiaper: (event: BabyEventOf<'diaper'>) => void;
   onSelectSleep: (event: BabyEventOf<'sleep'>) => void;
   onSelectFeeding: (event: EditableFeedingEvent) => void;
+  onSelectHealth: (event: EditableHealthEvent) => void;
 }) {
-  const { event, onSelectDiaper, onSelectSleep, onSelectFeeding } = props;
+  const {
+    event,
+    onSelectDiaper,
+    onSelectSleep,
+    onSelectFeeding,
+    onSelectHealth,
+  } = props;
   const timeLabel = formatLocalTimeHHMM(event.startedAt);
 
   if (event.type === 'diaper') {
@@ -703,18 +764,121 @@ function TimelineItem(props: {
     );
   }
 
+  if (event.type === 'health_temp') {
+    return (
+      <button
+        type="button"
+        className="timeline-item timeline-item--interactive"
+        onClick={() => onSelectHealth(event)}
+        aria-label={`Editar temperatura de las ${timeLabel}`}
+      >
+        <span className="timeline-item__icon" aria-hidden="true">
+          🌡️
+        </span>
+        <div className="timeline-item__body">
+          <div className="timeline-item__title">
+            Temperatura · {event.payload.tempC} °C
+          </div>
+          {event.payload.note && (
+            <p className="timeline-item__note">{event.payload.note}</p>
+          )}
+        </div>
+        <time className="timeline-item__time" dateTime={event.startedAt}>
+          {timeLabel}
+        </time>
+        <span className="timeline-item__chevron" aria-hidden="true">
+          ›
+        </span>
+      </button>
+    );
+  }
+
+  if (event.type === 'health_med') {
+    return (
+      <button
+        type="button"
+        className="timeline-item timeline-item--interactive"
+        onClick={() => onSelectHealth(event)}
+        aria-label={`Editar medicación de las ${timeLabel}`}
+      >
+        <span className="timeline-item__icon" aria-hidden="true">
+          💊
+        </span>
+        <div className="timeline-item__body">
+          <div className="timeline-item__title">
+            {event.payload.medName} · {event.payload.dose}
+          </div>
+          {event.payload.note && (
+            <p className="timeline-item__note">{event.payload.note}</p>
+          )}
+        </div>
+        <time className="timeline-item__time" dateTime={event.startedAt}>
+          {timeLabel}
+        </time>
+        <span className="timeline-item__chevron" aria-hidden="true">
+          ›
+        </span>
+      </button>
+    );
+  }
+
+  if (event.type === 'health_growth') {
+    const parts: string[] = [];
+    if (event.payload.weightKg !== undefined) {
+      parts.push(`${event.payload.weightKg} kg`);
+    }
+    if (event.payload.heightCm !== undefined) {
+      parts.push(`${event.payload.heightCm} cm`);
+    }
+    return (
+      <button
+        type="button"
+        className="timeline-item timeline-item--interactive"
+        onClick={() => onSelectHealth(event)}
+        aria-label={`Editar medición de crecimiento de las ${timeLabel}`}
+      >
+        <span className="timeline-item__icon" aria-hidden="true">
+          📏
+        </span>
+        <div className="timeline-item__body">
+          <div className="timeline-item__title">
+            Crecimiento · {parts.join(' · ')}
+          </div>
+          {event.payload.note && (
+            <p className="timeline-item__note">{event.payload.note}</p>
+          )}
+        </div>
+        <time className="timeline-item__time" dateTime={event.startedAt}>
+          {timeLabel}
+        </time>
+        <span className="timeline-item__chevron" aria-hidden="true">
+          ›
+        </span>
+      </button>
+    );
+  }
+
   return (
-    <article className="timeline-item">
+    <button
+      type="button"
+      className="timeline-item timeline-item--interactive"
+      onClick={() => onSelectHealth(event)}
+      aria-label={`Editar nota de las ${timeLabel}`}
+    >
       <span className="timeline-item__icon" aria-hidden="true">
-        •
+        📝
       </span>
       <div className="timeline-item__body">
-        <div className="timeline-item__title">{event.type}</div>
+        <div className="timeline-item__title">Nota</div>
+        <p className="timeline-item__note">{event.payload.text}</p>
       </div>
       <time className="timeline-item__time" dateTime={event.startedAt}>
         {timeLabel}
       </time>
-    </article>
+      <span className="timeline-item__chevron" aria-hidden="true">
+        ›
+      </span>
+    </button>
   );
 }
 
