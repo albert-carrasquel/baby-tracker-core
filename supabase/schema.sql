@@ -1,0 +1,183 @@
+-- ============================================================================
+-- Baby Tracker Core (MVP) — Hardened Supabase PostgreSQL Schema & RLS (S7-T1)
+-- ============================================================================
+-- SECURITY RULES (docs/spec.md Sec. 2.1):
+--   1. Zero PII, zero real emails, and zero production UUIDs in this file.
+--   2. ENABLE ROW LEVEL SECURITY on EVERY table; no USING (true) policies.
+--   3. baby_caregivers is strictly READ-ONLY (SELECT own rows) for clients.
+--   4. baby_events enforces USING + WITH CHECK, created_by = auth.uid() on
+--      INSERT, immutable identity columns on UPDATE, no physical DELETE,
+--      payload <= 4096 bytes, and updated_at <= now() + 5 minutes.
+--   5. syncStatus is strictly client-local (NOT stored in Supabase).
+--
+-- POST-SETUP CHECKLIST IN SUPABASE DASHBOARD:
+--   a) Create the 2 caregiver accounts manually in Authentication -> Users.
+--   b) Disable public registrations: Authentication -> Providers -> Email ->
+--      turn OFF "Enable Sign Ups" (or "Allow new users to sign up").
+--   c) Insert 1 row into public.babies and 2 rows into public.baby_caregivers
+--      from the SQL Editor (service role) using your real user UUIDs.
+--   d) Copy Project URL, Publishable/Anon Key, and Baby UUID into `.env.local`
+--      (NEVER commit `.env.local` and NEVER use service_role / sb_secret_*).
+-- ============================================================================
+
+create table if not exists public.babies (
+  id uuid primary key default gen_random_uuid(),
+  label text not null default 'Bebe' check (char_length(label) between 1 and 80),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.baby_caregivers (
+  baby_id uuid not null references public.babies(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (baby_id, user_id)
+);
+
+create table if not exists public.baby_events (
+  id uuid primary key,
+  baby_id uuid not null references public.babies(id) on delete cascade,
+  type text not null check (
+    type in (
+      'feeding_breast',
+      'feeding_bottle',
+      'pumping',
+      'sleep',
+      'diaper',
+      'health_temp',
+      'health_growth',
+      'health_med',
+      'note'
+    )
+  ),
+  started_at timestamptz not null,
+  ended_at timestamptz null check (ended_at is null or ended_at >= started_at),
+  payload jsonb not null check (
+    jsonb_typeof(payload) = 'object'
+    and pg_column_size(payload) <= 4096
+  ),
+  created_by uuid not null references auth.users(id),
+  created_at timestamptz not null,
+  updated_at timestamptz not null check (updated_at <= now() + interval '5 minutes'),
+  deleted_at timestamptz null
+);
+
+create index if not exists idx_baby_events_baby_updated
+  on public.baby_events (baby_id, updated_at desc);
+
+create index if not exists idx_baby_events_baby_started
+  on public.baby_events (baby_id, started_at desc);
+
+-- Enforce immutability of identity columns on UPDATE (prevents moving an event
+-- across babies or forging created_by).
+create or replace function public.enforce_baby_event_immutability()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.id <> old.id
+     or new.baby_id <> old.baby_id
+     or new.created_by <> old.created_by
+     or new.created_at <> old.created_at then
+    raise exception 'Immutable columns (id, baby_id, created_by, created_at) cannot be modified';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_baby_events_immutable on public.baby_events;
+create trigger trg_baby_events_immutable
+  before update on public.baby_events
+  for each row
+  execute function public.enforce_baby_event_immutability();
+
+-- ============================================================================
+-- Row Level Security (RLS) & Least-Privilege Grants
+-- ============================================================================
+
+alter table public.babies enable row level security;
+alter table public.baby_caregivers enable row level security;
+alter table public.baby_events enable row level security;
+
+-- Deny all anon access and deny physical DELETE / caregiver writes from client.
+revoke all on public.babies from anon;
+revoke all on public.baby_caregivers from anon;
+revoke all on public.baby_events from anon;
+
+revoke insert, update, delete on public.babies from authenticated;
+revoke insert, update, delete on public.baby_caregivers from authenticated;
+revoke delete on public.baby_events from authenticated;
+
+-- 1. baby_caregivers: authenticated users can ONLY read their own links.
+drop policy if exists "caregivers_select_own" on public.baby_caregivers;
+create policy "caregivers_select_own"
+  on public.baby_caregivers
+  for select
+  to authenticated
+  using (user_id = auth.uid());
+
+-- 2. babies: authenticated caregivers can ONLY read babies they belong to.
+drop policy if exists "babies_select_caregiver" on public.babies;
+create policy "babies_select_caregiver"
+  on public.babies
+  for select
+  to authenticated
+  using (
+    exists (
+      select 1
+      from public.baby_caregivers bc
+      where bc.baby_id = babies.id
+        and bc.user_id = auth.uid()
+    )
+  );
+
+-- 3. baby_events: SELECT / INSERT / UPDATE restricted to linked caregivers.
+drop policy if exists "events_select_caregiver" on public.baby_events;
+create policy "events_select_caregiver"
+  on public.baby_events
+  for select
+  to authenticated
+  using (
+    exists (
+      select 1
+      from public.baby_caregivers bc
+      where bc.baby_id = baby_events.baby_id
+        and bc.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "events_insert_caregiver" on public.baby_events;
+create policy "events_insert_caregiver"
+  on public.baby_events
+  for insert
+  to authenticated
+  with check (
+    created_by = auth.uid()
+    and exists (
+      select 1
+      from public.baby_caregivers bc
+      where bc.baby_id = baby_events.baby_id
+        and bc.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "events_update_caregiver" on public.baby_events;
+create policy "events_update_caregiver"
+  on public.baby_events
+  for update
+  to authenticated
+  using (
+    exists (
+      select 1
+      from public.baby_caregivers bc
+      where bc.baby_id = baby_events.baby_id
+        and bc.user_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1
+      from public.baby_caregivers bc
+      where bc.baby_id = baby_events.baby_id
+        and bc.user_id = auth.uid()
+    )
+  );

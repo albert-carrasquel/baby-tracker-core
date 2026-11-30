@@ -111,7 +111,7 @@
   - *Verificacion*: mediciones y notas persisten en IndexedDB y son editables/eliminables.
 
 ## Slice 7: Integracion Segura con Supabase (2 Cuidadores + RLS Estricto + Sync Offline-First LWW)
-- [ ] **S7-T1: Esquema SQL endurecido, politicas RLS estrictas y cierre de Sign Ups**
+- [x] **S7-T1: Esquema SQL endurecido, politicas RLS estrictas y cierre de Sign Ups**
   - Verificar variables en `.env.local` (`VITE_SUPABASE_URL` sobre HTTPS, `VITE_SUPABASE_ANON_KEY`, `VITE_DEFAULT_BABY_ID`), asegurando que no se usen claves privilegiadas (`SUPABASE_SERVICE_ROLE_KEY`, `sb_secret_*`, `sbp_*`) ni se versionen secretos o UUIDs/emails reales en migraciones SQL.
   - Crear tablas `babies`, `baby_caregivers` y `baby_events` (con `deleted_at` y **sin** columna `sync_status`) con `ENABLE ROW LEVEL SECURITY` obligatorio en todas:
     - Prohibir politicas abiertas (`USING (true)`) o acceso `anon` sin autenticar.
@@ -120,13 +120,13 @@
   - Crear las 2 cuentas de cuidadores y deshabilitar el registro publico (`Disable Sign Ups`) en Supabase Auth.
   - *Cubre*: Sec. 2 y 2.1 (`syncStatus` solo local, RLS estricto e inmutable, sin secretos en Git, `Disable Sign Ups`), **CA-4**.
   - *Verificacion*: pruebas de acceso verificando comparticion entre las 2 cuentas vinculadas, bloqueo de auto-vinculacion en `baby_caregivers`, bloqueo a terceros/no autenticados, inmutabilidad de identidad en `UPDATE`, bloqueo de `DELETE` fisico y bloqueo de signups publicos.
-- [ ] **S7-T2: Cliente oficial `@supabase/supabase-js`, Auth offline, reasignacion local e higiene de logout**
+- [x] **S7-T2: Cliente oficial `@supabase/supabase-js`, Auth offline, reasignacion local e higiene de logout**
   - Instalar unicamente el paquete oficial `@supabase/supabase-js` y verificar `npm audit --audit-level=low` con 0 vulnerabilidades.
   - Integrar login de Supabase Auth para ambos cuidadores manteniendo sesion persistida offline, e implementar cierre de sesion seguro que advierta si quedan eventos `pending` sin sincronizar y limpie el almacenamiento local sensible al confirmar.
   - Al vincular la cuenta, reasignar tanto `babyId` como `createdBy` de los registros locales al `babyId` (`VITE_DEFAULT_BABY_ID`) y al `user.id` reales antes de sincronizar.
   - *Cubre*: Sec. 2 y 2.1 (libreria oficial sin vulnerabilidades, reasignacion de `babyId` y `createdBy`, higiene de cierre de sesion), **CA-2**, **CA-4**.
   - *Verificacion*: `npm audit --audit-level=low` limpio + tests Vitest de migracion de registros locales y flujo de logout seguro + verificacion de operacion sin red.
-- [ ] **S7-T3: Cola de sincronizacion pendiente y reconciliacion LWW (`updatedAt` / `deletedAt`)**
+- [x] **S7-T3: Cola de sincronizacion pendiente y reconciliacion LWW (`updatedAt` / `deletedAt`)**
   - Enviar eventos locales con `syncStatus: 'pending' | 'error'` a Supabase (mapeando sin `syncStatus`) al recuperar red o volver al frente; marcar `'synced'` localmente al confirmar.
   - Descargar cambios remotos por `updatedAt` aplicando resolucion LWW comparando `updatedAt` (ISO UTC) sobre `id`, tanto para ediciones como para borrados (`deletedAt`).
   - Mostrar estado discreto de sync en cabecera.

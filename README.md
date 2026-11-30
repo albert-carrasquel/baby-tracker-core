@@ -2,7 +2,7 @@
 
 Aplicación móvil personal (PWA) para el seguimiento diario del bebé, compartida entre dos cuidadores en dispositivos Android — optimizada para gama de entrada (Samsung Galaxy A07).
 
-> **Estado actual:** MVP en desarrollo activo · Slices 1 a 6 de 8 completados (núcleo local 100% funcional)
+> **Estado actual:** MVP en desarrollo activo · Slices 1 a 7 de 8 completados
 
 ## ✨ Características del MVP
 
@@ -89,7 +89,7 @@ Las reglas para agentes y colaboradores están en **[AGENTS.md](AGENTS.md)**.
 | 4 | Sueño (cronómetro persistente + vigilia) | ✅ |
 | 5 | Alimentación (lactancia dual + mamadera + extracción) | ✅ |
 | 6 | Salud, crecimiento y notas | ✅ |
-| 7 | Integración Supabase (auth + sync LWW) | ⏳ |
+| 7 | Integración Supabase (auth + sync LWW) | ✅ |
 | 8 | Rendimiento gama de entrada + verificación MVP | ⏳ |
 
 ## 🔒 Seguridad por Diseño

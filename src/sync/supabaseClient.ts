@@ -1,0 +1,135 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { EventStore } from '../storage';
+import {
+  fromSupabaseRow,
+  toSupabaseRow,
+  type RemoteSyncAdapter,
+} from './syncEngine';
+
+const LAST_SYNCED_AT_KEY = 'baby-tracker-last-synced-at';
+
+export interface SupabaseConfig {
+  readonly url: string;
+  readonly anonKey: string;
+  readonly defaultBabyId: string;
+}
+
+export function getSupabaseConfig(): SupabaseConfig | null {
+  const url = (import.meta.env['VITE_SUPABASE_URL'] as string | undefined)?.trim() ?? '';
+  const anonKey =
+    (import.meta.env['VITE_SUPABASE_ANON_KEY'] as string | undefined)?.trim() ?? '';
+  const defaultBabyId =
+    (import.meta.env['VITE_DEFAULT_BABY_ID'] as string | undefined)?.trim() ?? '';
+
+  if (url === '' || anonKey === '' || defaultBabyId === '') {
+    return null;
+  }
+  return { url, anonKey, defaultBabyId };
+}
+
+let cachedClient: SupabaseClient | null = null;
+
+export function getSupabaseClient(): SupabaseClient | null {
+  const config = getSupabaseConfig();
+  if (config === null) {
+    return null;
+  }
+  if (cachedClient === null) {
+    cachedClient = createClient(config.url, config.anonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false,
+      },
+    });
+  }
+  return cachedClient;
+}
+
+export function createSupabaseRemoteAdapter(
+  client: SupabaseClient,
+): RemoteSyncAdapter {
+  return {
+    async upsertEvents(events) {
+      if (events.length === 0) {
+        return;
+      }
+      const rows = events.map(toSupabaseRow);
+      const { error } = await client
+        .from('baby_events')
+        .upsert(rows, { onConflict: 'id' });
+      if (error) {
+        throw new Error(error.message);
+      }
+    },
+
+    async fetchEventsSince(babyId, sinceIso) {
+      let query = client
+        .from('baby_events')
+        .select('*')
+        .eq('baby_id', babyId)
+        .order('updated_at', { ascending: true });
+
+      if (sinceIso !== null) {
+        query = query.gte('updated_at', sinceIso);
+      }
+
+      const { data, error } = await query;
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      const valid = [];
+      for (const row of data ?? []) {
+        const parsed = fromSupabaseRow(row);
+        if (parsed !== null) {
+          valid.push(parsed);
+        }
+      }
+      return valid;
+    },
+  };
+}
+
+export function readLastSyncedAt(): string | null {
+  try {
+    return window.localStorage.getItem(LAST_SYNCED_AT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function writeLastSyncedAt(iso: string): void {
+  try {
+    window.localStorage.setItem(LAST_SYNCED_AT_KEY, iso);
+  } catch {
+    // Ignore restricted storage.
+  }
+}
+
+export function clearLastSyncedAt(): void {
+  try {
+    window.localStorage.removeItem(LAST_SYNCED_AT_KEY);
+  } catch {
+    // Ignore restricted storage.
+  }
+}
+
+/**
+ * S7-T2 (Sec. 2.1): Signs out from Supabase Auth and wipes local sensitive
+ * baby health/activity data from IndexedDB and sync metadata.
+ */
+export async function performSecureSignOut(
+  store: EventStore,
+  client: SupabaseClient | null,
+): Promise<void> {
+  if (client !== null) {
+    await client.auth.signOut();
+  }
+  await Promise.all([
+    store.clearAllEvents(),
+    store.clearActiveSleepTimer(),
+    store.clearActiveBreastTimer(),
+  ]);
+  clearLastSyncedAt();
+}

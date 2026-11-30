@@ -40,6 +40,15 @@ import {
 } from '../domain/theme';
 import { formatLocalTimeHHMM, toLocalDateKey } from '../domain/time';
 import { getDefaultEventStore } from '../storage';
+import {
+  createSupabaseRemoteAdapter,
+  getSupabaseClient,
+  getSupabaseConfig,
+  readLastSyncedAt,
+  runSyncCycle,
+  writeLastSyncedAt,
+} from '../sync';
+import { AccountSheet, type AuthUserInfo } from './AccountSheet';
 import { DiaperSheet, type DiaperSheetResult } from './DiaperSheet';
 import {
   FeedingSheet,
@@ -112,28 +121,88 @@ export function App() {
   const [healthOpen, setHealthOpen] = useState(false);
   const [editingHealth, setEditingHealth] =
     useState<EditableHealthEvent | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUserInfo | null>(null);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const loadLocalState = useCallback(async () => {
     try {
       const store = getDefaultEventStore();
-      const [active, sleepTimer, breastTimer] = await Promise.all([
-        store.listActiveEvents(),
-        store.getActiveSleepTimer(),
-        store.getActiveBreastTimer(),
-      ]);
+      const [active, sleepTimer, breastTimer, pending, errored] =
+        await Promise.all([
+          store.listActiveEvents(),
+          store.getActiveSleepTimer(),
+          store.getActiveBreastTimer(),
+          store.listEventsBySyncStatus('pending'),
+          store.listEventsBySyncStatus('error'),
+        ]);
       setEvents(active);
       setActiveSleepTimer(sleepTimer);
       setActiveBreastTimer(breastTimer);
+      setPendingCount(pending.length + errored.length);
       setNowMs(Date.now());
     } catch {
       // Keep UI usable if IndexedDB is temporarily unavailable.
     }
   }, []);
 
+  const syncWithRemote = useCallback(async () => {
+    const config = getSupabaseConfig();
+    const client = getSupabaseClient();
+    if (!config || !client || !authUser || !navigator.onLine) {
+      return;
+    }
+    setSyncing(true);
+    try {
+      const store = getDefaultEventStore();
+      const adapter = createSupabaseRemoteAdapter(client);
+      const result = await runSyncCycle(store, adapter, {
+        babyId: config.defaultBabyId,
+        lastSyncedAt: readLastSyncedAt(),
+      });
+      writeLastSyncedAt(result.nextLastSyncedAt);
+      await loadLocalState();
+    } catch {
+      await loadLocalState();
+    } finally {
+      setSyncing(false);
+    }
+  }, [authUser, loadLocalState]);
+
+  const refreshAuthSession = useCallback(async () => {
+    const client = getSupabaseClient();
+    if (!client) {
+      setAuthUser(null);
+      return;
+    }
+    try {
+      const { data } = await client.auth.getSession();
+      const sessionUser = data.session?.user;
+      if (sessionUser) {
+        setAuthUser({
+          id: sessionUser.id,
+          email: sessionUser.email ?? 'Cuidador',
+        });
+      } else {
+        setAuthUser(null);
+      }
+    } catch {
+      setAuthUser(null);
+    }
+  }, []);
+
   useEffect(() => {
     void loadLocalState();
-  }, [loadLocalState]);
+    void refreshAuthSession();
+  }, [loadLocalState, refreshAuthSession]);
+
+  useEffect(() => {
+    if (authUser && isOnline) {
+      void syncWithRemote();
+    }
+  }, [authUser, isOnline, syncWithRemote]);
 
   const hasActiveTimer =
     activeSleepTimer !== null || activeBreastTimer !== null;
@@ -310,15 +379,24 @@ export function App() {
       <header className="app-header">
         <h1 className="app-header__title">{APP_METADATA.name}</h1>
         <div className="app-header__actions">
-          <span
-            className="app-header__status"
-            role="status"
-            aria-live="polite"
+          <button
+            type="button"
+            className="app-header__sync-btn"
+            aria-label="Abrir cuenta y sincronización"
             title={formatShellStatus(isOnline)}
+            onClick={() => setAccountOpen(true)}
           >
             <span aria-hidden="true">{isOnline ? '●' : '○'}</span>{' '}
-            {isOnline ? 'En línea' : 'Sin red'}
-          </span>
+            {!isOnline
+              ? 'Sin red'
+              : syncing
+                ? 'Sync…'
+                : authUser
+                  ? pendingCount > 0
+                    ? `Pend (${pendingCount})`
+                    : 'Sync ✓'
+                  : 'Local'}
+          </button>
 
           <button
             type="button"
@@ -541,6 +619,22 @@ export function App() {
           onSelectGrowth={(item) => setEditingHealth(item)}
           onClose={handleHealthSheetClose}
           onDone={handleHealthDone}
+        />
+      )}
+
+      {accountOpen && (
+        <AccountSheet
+          store={getDefaultEventStore()}
+          user={authUser}
+          pendingCount={pendingCount}
+          isOnline={isOnline}
+          syncing={syncing}
+          onSyncNow={syncWithRemote}
+          onAuthChanged={async () => {
+            await refreshAuthSession();
+            await loadLocalState();
+          }}
+          onClose={() => setAccountOpen(false)}
         />
       )}
 
