@@ -69,6 +69,42 @@ export function toLocalDateKey(
   return `${year}-${month}-${day}`;
 }
 
+/**
+ * Formats an ISO timestamp as 24-hour 'HH:mm' in the device's local timezone
+ * (or an explicit IANA timezone for deterministic testing).
+ */
+export function formatLocalTimeHHMM(
+  isoTimestamp: string,
+  timeZone?: string,
+): string {
+  const ms = Date.parse(isoTimestamp);
+  if (!Number.isFinite(ms)) {
+    throw new Error(`Invalid timestamp "${isoTimestamp}".`);
+  }
+
+  const date = new Date(ms);
+  if (timeZone === undefined) {
+    const hours = String(date.getHours()).padStart(2, '0');
+    const minutes = String(date.getMinutes()).padStart(2, '0');
+    return `${hours}:${minutes}`;
+  }
+
+  const formatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+
+  const parts = formatter.formatToParts(date);
+  const hour = parts.find((p) => p.type === 'hour')?.value;
+  const minute = parts.find((p) => p.type === 'minute')?.value;
+  if (!hour || !minute) {
+    throw new Error(`Failed to format time parts for timezone "${timeZone}".`);
+  }
+  return `${hour}:${minute}`;
+}
+
 export const MAX_FUTURE_SKEW_MS = 5 * 60_000;
 
 /**

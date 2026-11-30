@@ -53,7 +53,7 @@
   - Crear acceso rapido en pantalla principal para registrar `pis`, `caca` o `ambos` en 1-2 toques, con hora por defecto "ahora" (ajustable) y nota breve opcional.
   - *Cubre*: Sec. 3.3, Sec. 6 (`type: 'diaper'`).
   - *Verificacion*: registrar un panal sin nota toma 1-2 toques y lo persiste al instante en IndexedDB.
-- [ ] **S2-T4: Tarjeta de Estado Actual ("hace cuanto" ultimo panal) + Timeline del dia**
+- [x] **S2-T4: Tarjeta de Estado Actual ("hace cuanto" ultimo panal) + Timeline del dia**
   - Mostrar en Estado Actual hace cuanto fue el ultimo panal y de que tipo fue, excluyendo registros con `deletedAt !== null` y actualizandose periodicamente en UI a partir de `startedAt`.
   - Renderizar la lista cronologica del dia agrupada por fecha calendario en hora local del dispositivo (segun `startedAt` local) con los panales activos.
   - *Cubre*: Sec. 3.5, Sec. 5 (CA-3).

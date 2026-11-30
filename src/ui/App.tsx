@@ -1,5 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { APP_METADATA, formatShellStatus } from '../domain/appInfo';
+import {
+  getActiveEventsForLocalDate,
+  type BabyEvent,
+  type DiaperKind,
+} from '../domain/babyEvent';
+import {
+  DIAPER_KIND_ICONS,
+  DIAPER_KIND_LABELS,
+  getLastDiaperSummary,
+} from '../domain/statusSummary';
 import {
   THEME_META_COLORS,
   parseThemeMode,
@@ -8,16 +18,10 @@ import {
   toggleThemeMode,
   type ThemeMode,
 } from '../domain/theme';
-import type { DiaperKind } from '../domain/babyEvent';
+import { formatLocalTimeHHMM, toLocalDateKey } from '../domain/time';
 import { getDefaultEventStore } from '../storage';
 import { DiaperSheet } from './DiaperSheet';
 import './App.css';
-
-const DIAPER_LABELS: Readonly<Record<DiaperKind, string>> = {
-  pee: 'pis',
-  poo: 'caca',
-  both: 'pis y caca',
-};
 
 function applyThemeToDocument(mode: ThemeMode): void {
   if (typeof document === 'undefined') {
@@ -56,19 +60,49 @@ export function App() {
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [theme, setTheme] = useState<ThemeMode>(getInitialThemeFromDomOrStorage);
+  const [events, setEvents] = useState<BabyEvent[]>([]);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [diaperOpen, setDiaperOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  const loadActiveEvents = useCallback(async () => {
+    try {
+      const store = getDefaultEventStore();
+      const active = await store.listActiveEvents();
+      setEvents(active);
+      setNowMs(Date.now());
+    } catch {
+      // Keep UI usable if IndexedDB is temporarily unavailable.
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadActiveEvents();
+  }, [loadActiveEvents]);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 30_000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        setNowMs(Date.now());
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     if (toast === null) return;
     const id = window.setTimeout(() => setToast(null), 2500);
     return () => window.clearTimeout(id);
   }, [toast]);
-
-  const handleDiaperSaved = (kind: DiaperKind) => {
-    setDiaperOpen(false);
-    setToast(`Pañal registrado: ${DIAPER_LABELS[kind]}`);
-  };
 
   useEffect(() => {
     const on = () => setIsOnline(true);
@@ -95,7 +129,16 @@ export function App() {
     setTheme(next);
   };
 
+  const handleDiaperSaved = (kind: DiaperKind) => {
+    setDiaperOpen(false);
+    setToast(`Pañal registrado: ${DIAPER_KIND_LABELS[kind].toLowerCase()}`);
+    void loadActiveEvents();
+  };
+
   const isNightMode = theme === 'night';
+  const lastDiaper = getLastDiaperSummary(events, nowMs);
+  const todayKey = toLocalDateKey(new Date(nowMs).toISOString());
+  const todayEvents = getActiveEventsForLocalDate(events, todayKey);
 
   return (
     <>
@@ -134,7 +177,12 @@ export function App() {
           </h2>
           <div className="status-cards">
             <StatusCard icon="🍼" label="Última toma" value="—" />
-            <StatusCard icon="🧷" label="Último pañal" value="—" />
+            <StatusCard
+              icon="🧷"
+              label="Último pañal"
+              value={lastDiaper ? lastDiaper.elapsedText : '—'}
+              detail={lastDiaper?.kindLabel}
+            />
             <StatusCard icon="😴" label="Vigilia" value="—" />
           </div>
         </section>
@@ -144,9 +192,15 @@ export function App() {
             Hoy
           </h2>
           <div className="timeline">
-            <p className="timeline-empty">
-              Sin registros todavía. Usá los botones de abajo para empezar.
-            </p>
+            {todayEvents.length === 0 ? (
+              <p className="timeline-empty">
+                Sin registros todavía. Usá los botones de abajo para empezar.
+              </p>
+            ) : (
+              todayEvents.map((event) => (
+                <TimelineItem key={event.id} event={event} />
+              ))
+            )}
           </div>
         </section>
       </main>
@@ -154,7 +208,11 @@ export function App() {
       <nav className="quick-actions" aria-label="Acciones rápidas">
         <QuickActionButton icon="🍼" label="Toma" />
         <QuickActionButton icon="😴" label="Sueño" />
-        <QuickActionButton icon="🧷" label="Pañal" onClick={() => setDiaperOpen(true)} />
+        <QuickActionButton
+          icon="🧷"
+          label="Pañal"
+          onClick={() => setDiaperOpen(true)}
+        />
         <QuickActionButton icon="📝" label="Salud" />
       </nav>
 
@@ -175,7 +233,12 @@ export function App() {
   );
 }
 
-function StatusCard(props: { icon: string; label: string; value: string }) {
+function StatusCard(props: {
+  icon: string;
+  label: string;
+  value: string;
+  detail?: string;
+}) {
   return (
     <div className="status-card">
       <span className="status-card__icon" aria-hidden="true">
@@ -183,11 +246,58 @@ function StatusCard(props: { icon: string; label: string; value: string }) {
       </span>
       <span className="status-card__label">{props.label}</span>
       <span className="status-card__value">{props.value}</span>
+      {props.detail && (
+        <span className="status-card__detail">{props.detail}</span>
+      )}
     </div>
   );
 }
 
-function QuickActionButton(props: { icon: string; label: string; onClick?: () => void }) {
+function TimelineItem(props: { event: BabyEvent }) {
+  const { event } = props;
+  const timeLabel = formatLocalTimeHHMM(event.startedAt);
+
+  if (event.type === 'diaper') {
+    const icon = DIAPER_KIND_ICONS[event.payload.diaperKind];
+    const kindLabel = DIAPER_KIND_LABELS[event.payload.diaperKind];
+    return (
+      <article className="timeline-item">
+        <span className="timeline-item__icon" aria-hidden="true">
+          {icon}
+        </span>
+        <div className="timeline-item__body">
+          <div className="timeline-item__title">Pañal · {kindLabel}</div>
+          {event.payload.note && (
+            <p className="timeline-item__note">{event.payload.note}</p>
+          )}
+        </div>
+        <time className="timeline-item__time" dateTime={event.startedAt}>
+          {timeLabel}
+        </time>
+      </article>
+    );
+  }
+
+  return (
+    <article className="timeline-item">
+      <span className="timeline-item__icon" aria-hidden="true">
+        •
+      </span>
+      <div className="timeline-item__body">
+        <div className="timeline-item__title">{event.type}</div>
+      </div>
+      <time className="timeline-item__time" dateTime={event.startedAt}>
+        {timeLabel}
+      </time>
+    </article>
+  );
+}
+
+function QuickActionButton(props: {
+  icon: string;
+  label: string;
+  onClick?: () => void;
+}) {
   return (
     <button type="button" className="quick-action-btn" onClick={props.onClick}>
       <span className="quick-action-btn__icon" aria-hidden="true">

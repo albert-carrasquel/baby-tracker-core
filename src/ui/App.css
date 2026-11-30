@@ -180,9 +180,15 @@ body {
 }
 
 .status-card__value {
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   font-weight: 700;
   color: var(--color-text);
+}
+
+.status-card__detail {
+  font-size: 0.7rem;
+  color: var(--color-accent);
+  font-weight: 600;
 }
 
 /* --- Timeline section (Hoy) -------------------------------- */
@@ -210,6 +216,48 @@ body {
   color: var(--color-text-secondary);
   font-size: 0.85rem;
   box-shadow: var(--shadow-card);
+}
+
+.timeline-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: 12px 14px;
+  box-shadow: var(--shadow-card);
+}
+
+.timeline-item__icon {
+  font-size: 1.25rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.timeline-item__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.timeline-item__title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.timeline-item__note {
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.timeline-item__time {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
 }
 
 /* --- Quick-action bar (thumb zone, bottom) ----------------- */
