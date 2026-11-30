@@ -3,7 +3,7 @@ import { APP_METADATA, formatShellStatus } from '../domain/appInfo';
 import {
   getActiveEventsForLocalDate,
   type BabyEvent,
-  type DiaperKind,
+  type BabyEventOf,
 } from '../domain/babyEvent';
 import {
   DIAPER_KIND_ICONS,
@@ -20,7 +20,7 @@ import {
 } from '../domain/theme';
 import { formatLocalTimeHHMM, toLocalDateKey } from '../domain/time';
 import { getDefaultEventStore } from '../storage';
-import { DiaperSheet } from './DiaperSheet';
+import { DiaperSheet, type DiaperSheetResult } from './DiaperSheet';
 import './App.css';
 
 function applyThemeToDocument(mode: ThemeMode): void {
@@ -63,6 +63,9 @@ export function App() {
   const [events, setEvents] = useState<BabyEvent[]>([]);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [diaperOpen, setDiaperOpen] = useState(false);
+  const [editingDiaper, setEditingDiaper] = useState<BabyEventOf<'diaper'> | null>(
+    null,
+  );
   const [toast, setToast] = useState<string | null>(null);
 
   const loadActiveEvents = useCallback(async () => {
@@ -129,9 +132,25 @@ export function App() {
     setTheme(next);
   };
 
-  const handleDiaperSaved = (kind: DiaperKind) => {
+  const handleDiaperSheetClose = () => {
     setDiaperOpen(false);
-    setToast(`Pañal registrado: ${DIAPER_KIND_LABELS[kind].toLowerCase()}`);
+    setEditingDiaper(null);
+  };
+
+  const handleDiaperDone = (result: DiaperSheetResult) => {
+    setDiaperOpen(false);
+    setEditingDiaper(null);
+    if (result.action === 'created') {
+      setToast(
+        `Pañal registrado: ${DIAPER_KIND_LABELS[result.kind].toLowerCase()}`,
+      );
+    } else if (result.action === 'updated') {
+      setToast(
+        `Pañal actualizado: ${DIAPER_KIND_LABELS[result.kind].toLowerCase()}`,
+      );
+    } else {
+      setToast('Registro eliminado');
+    }
     void loadActiveEvents();
   };
 
@@ -198,7 +217,11 @@ export function App() {
               </p>
             ) : (
               todayEvents.map((event) => (
-                <TimelineItem key={event.id} event={event} />
+                <TimelineItem
+                  key={event.id}
+                  event={event}
+                  onSelectDiaper={(diaper) => setEditingDiaper(diaper)}
+                />
               ))
             )}
           </div>
@@ -211,16 +234,21 @@ export function App() {
         <QuickActionButton
           icon="🧷"
           label="Pañal"
-          onClick={() => setDiaperOpen(true)}
+          onClick={() => {
+            setEditingDiaper(null);
+            setDiaperOpen(true);
+          }}
         />
         <QuickActionButton icon="📝" label="Salud" />
       </nav>
 
-      {diaperOpen && (
+      {(diaperOpen || editingDiaper !== null) && (
         <DiaperSheet
+          key={editingDiaper?.id ?? 'new-diaper'}
           store={getDefaultEventStore()}
-          onClose={() => setDiaperOpen(false)}
-          onSaved={handleDiaperSaved}
+          initialEvent={editingDiaper ?? undefined}
+          onClose={handleDiaperSheetClose}
+          onDone={handleDiaperDone}
         />
       )}
 
@@ -253,15 +281,23 @@ function StatusCard(props: {
   );
 }
 
-function TimelineItem(props: { event: BabyEvent }) {
-  const { event } = props;
+function TimelineItem(props: {
+  event: BabyEvent;
+  onSelectDiaper: (event: BabyEventOf<'diaper'>) => void;
+}) {
+  const { event, onSelectDiaper } = props;
   const timeLabel = formatLocalTimeHHMM(event.startedAt);
 
   if (event.type === 'diaper') {
     const icon = DIAPER_KIND_ICONS[event.payload.diaperKind];
     const kindLabel = DIAPER_KIND_LABELS[event.payload.diaperKind];
     return (
-      <article className="timeline-item">
+      <button
+        type="button"
+        className="timeline-item timeline-item--interactive"
+        onClick={() => onSelectDiaper(event)}
+        aria-label={`Editar pañal ${kindLabel} de las ${timeLabel}`}
+      >
         <span className="timeline-item__icon" aria-hidden="true">
           {icon}
         </span>
@@ -274,7 +310,10 @@ function TimelineItem(props: { event: BabyEvent }) {
         <time className="timeline-item__time" dateTime={event.startedAt}>
           {timeLabel}
         </time>
-      </article>
+        <span className="timeline-item__chevron" aria-hidden="true">
+          ›
+        </span>
+      </button>
     );
   }
 

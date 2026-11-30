@@ -60,11 +60,11 @@
   - *Verificacion*: tests Vitest del selector de ultimo panal y filtro por dia local + verificacion visual de actualizacion inmediata al registrar.
 
 ## Slice 3: Edicion, Borrado (`deletedAt`) y Recalculo de Estado en Timeline Local
-- [ ] **S3-T1: Edicion de eventos locales desde la linea de tiempo**
+- [x] **S3-T1: Edicion de eventos locales desde la linea de tiempo**
   - Permitir abrir cualquier evento activo de la timeline diaria, modificar hora (`startedAt`), tipo o nota, actualizando `updatedAt` (ISO UTC) y `syncStatus: 'pending'`.
   - *Cubre*: Sec. 2, Sec. 3.5, **CA-3**.
   - *Verificacion*: cambiar la hora del ultimo panal recalcula inmediatamente el indicador "hace cuanto".
-- [ ] **S3-T2: Borrado logico (`deletedAt` + `updatedAt`) y recalculo sin datos huerfanos**
+- [x] **S3-T2: Borrado logico (`deletedAt` + `updatedAt`) y recalculo sin datos huerfanos**
   - Al borrar un evento desde la timeline, setear `deletedAt` y `updatedAt` con el timestamp ISO UTC actual (y `syncStatus: 'pending'`).
   - Excluir todo evento con `deletedAt !== null` de vistas, timeline y contadores activos, recalculando de inmediato Estado Actual.
   - *Cubre*: Sec. 2, Sec. 3.5, Sec. 6 (`deletedAt`), **CA-3**.
