@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  parseDateTimeLocalToIso,
+  toDateTimeLocalValue,
   formatElapsedSince,
   isValidIsoUtcTimestamp,
   nowIsoUtc,
@@ -27,6 +29,19 @@ describe('time utilities (S2-T1)', () => {
       toLocalDateKey(lateNightUtc, 'America/Argentina/Buenos_Aires'),
     ).toBe('2026-11-25');
     expect(toLocalDateKey(lateNightUtc, 'UTC')).toBe('2026-11-26');
+  });
+
+  it('round-trips datetime-local values and rejects invalid or future times', () => {
+    const local = new Date(2026, 10, 25, 9, 5, 0, 0);
+    const value = toDateTimeLocalValue(local);
+    expect(value).toBe('2026-11-25T09:05');
+    expect(parseDateTimeLocalToIso(value, local.getTime())).toBe(local.toISOString());
+
+    expect(parseDateTimeLocalToIso('2026-02-31T10:00', local.getTime())).toBeNull();
+    expect(parseDateTimeLocalToIso('garbage', local.getTime())).toBeNull();
+
+    const tooFar = toDateTimeLocalValue(new Date(local.getTime() + 10 * 60_000));
+    expect(parseDateTimeLocalToIso(tooFar, local.getTime())).toBeNull();
   });
 
   it('formats relative elapsed time for status cards', () => {

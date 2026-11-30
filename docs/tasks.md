@@ -49,7 +49,7 @@
   - Implementar wrapper liviano propio sobre **IndexedDB nativo** (sin librerias no oficiales) con store `events` indexado por `startedAt` y `type`, guardando cada alta con `deletedAt: null` y `syncStatus: 'pending'` (exclusivo del cliente).
   - *Cubre*: Sec. 2 y 2.1 (Offline-First local primero, API nativa, `syncStatus` local), **CA-2** (guardado instantaneo offline).
   - *Verificacion*: los eventos guardados sin red sobreviven recarga y cierre de la app.
-- [ ] **S2-T3: Flujo rapido de Panales (1-2 toques)**
+- [x] **S2-T3: Flujo rapido de Panales (1-2 toques)**
   - Crear acceso rapido en pantalla principal para registrar `pis`, `caca` o `ambos` en 1-2 toques, con hora por defecto "ahora" (ajustable) y nota breve opcional.
   - *Cubre*: Sec. 3.3, Sec. 6 (`type: 'diaper'`).
   - *Verificacion*: registrar un panal sin nota toma 1-2 toques y lo persiste al instante en IndexedDB.

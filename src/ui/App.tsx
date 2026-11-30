@@ -8,7 +8,16 @@ import {
   toggleThemeMode,
   type ThemeMode,
 } from '../domain/theme';
+import type { DiaperKind } from '../domain/babyEvent';
+import { getDefaultEventStore } from '../storage';
+import { DiaperSheet } from './DiaperSheet';
 import './App.css';
+
+const DIAPER_LABELS: Readonly<Record<DiaperKind, string>> = {
+  pee: 'pis',
+  poo: 'caca',
+  both: 'pis y caca',
+};
 
 function applyThemeToDocument(mode: ThemeMode): void {
   if (typeof document === 'undefined') {
@@ -47,6 +56,19 @@ export function App() {
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [theme, setTheme] = useState<ThemeMode>(getInitialThemeFromDomOrStorage);
+  const [diaperOpen, setDiaperOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (toast === null) return;
+    const id = window.setTimeout(() => setToast(null), 2500);
+    return () => window.clearTimeout(id);
+  }, [toast]);
+
+  const handleDiaperSaved = (kind: DiaperKind) => {
+    setDiaperOpen(false);
+    setToast(`Pañal registrado: ${DIAPER_LABELS[kind]}`);
+  };
 
   useEffect(() => {
     const on = () => setIsOnline(true);
@@ -132,9 +154,23 @@ export function App() {
       <nav className="quick-actions" aria-label="Acciones rápidas">
         <QuickActionButton icon="🍼" label="Toma" />
         <QuickActionButton icon="😴" label="Sueño" />
-        <QuickActionButton icon="🧷" label="Pañal" />
+        <QuickActionButton icon="🧷" label="Pañal" onClick={() => setDiaperOpen(true)} />
         <QuickActionButton icon="📝" label="Salud" />
       </nav>
+
+      {diaperOpen && (
+        <DiaperSheet
+          store={getDefaultEventStore()}
+          onClose={() => setDiaperOpen(false)}
+          onSaved={handleDiaperSaved}
+        />
+      )}
+
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
     </>
   );
 }
@@ -151,9 +187,9 @@ function StatusCard(props: { icon: string; label: string; value: string }) {
   );
 }
 
-function QuickActionButton(props: { icon: string; label: string }) {
+function QuickActionButton(props: { icon: string; label: string; onClick?: () => void }) {
   return (
-    <button type="button" className="quick-action-btn">
+    <button type="button" className="quick-action-btn" onClick={props.onClick}>
       <span className="quick-action-btn__icon" aria-hidden="true">
         {props.icon}
       </span>

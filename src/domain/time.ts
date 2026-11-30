@@ -69,6 +69,49 @@ export function toLocalDateKey(
   return `${year}-${month}-${day}`;
 }
 
+export const MAX_FUTURE_SKEW_MS = 5 * 60_000;
+
+/**
+ * Formats a Date as the value expected by <input type="datetime-local">
+ * ('YYYY-MM-DDTHH:mm') in the device's local timezone.
+ */
+export function toDateTimeLocalValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  );
+}
+
+/**
+ * Parses a local 'YYYY-MM-DDTHH:mm' value into an ISO UTC timestamp.
+ * Returns null for malformed input or times beyond the allowed future skew.
+ */
+export function parseDateTimeLocalToIso(
+  value: string,
+  nowMs: number = Date.now(),
+): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!match) {
+    return null;
+  }
+  const [, y, mo, d, h, mi] = match.map(Number) as [number, number, number, number, number, number];
+  const date = new Date(y, mo - 1, d, h, mi, 0, 0);
+  if (
+    date.getFullYear() !== y ||
+    date.getMonth() !== mo - 1 ||
+    date.getDate() !== d ||
+    date.getHours() !== h ||
+    date.getMinutes() !== mi
+  ) {
+    return null;
+  }
+  if (date.getTime() > nowMs + MAX_FUTURE_SKEW_MS) {
+    return null;
+  }
+  return date.toISOString();
+}
+
 /**
  * Formats relative elapsed time since `startedAtIso` in concise Spanish
  * suitable for compact 360px mobile status cards (e.g. "recién", "hace 12 min",
