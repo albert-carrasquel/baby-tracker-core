@@ -10,6 +10,10 @@ import {
 } from '../domain/babyEvent';
 
 import {
+  isValidActiveBreastTimer,
+  type ActiveBreastTimer,
+} from '../domain/feeding';
+import {
   isValidActiveSleepTimer,
   type ActiveSleepTimer,
 } from '../domain/sleep';
@@ -75,6 +79,21 @@ export interface EventStore {
    * Removes the active sleep timer after finishing or discarding it.
    */
   clearActiveSleepTimer(): Promise<void>;
+
+  /**
+   * Reads the persisted active breastfeeding timer (or null if none).
+   */
+  getActiveBreastTimer(): Promise<ActiveBreastTimer | null>;
+
+  /**
+   * Persists the active breastfeeding timer (intervals per side, CA-1).
+   */
+  saveActiveBreastTimer(timer: ActiveBreastTimer): Promise<ActiveBreastTimer>;
+
+  /**
+   * Removes the active breastfeeding timer after finishing or discarding it.
+   */
+  clearActiveBreastTimer(): Promise<void>;
 }
 
 export function sortEventsNewestFirst<T extends BabyEvent>(events: T[]): T[] {
@@ -109,6 +128,7 @@ export function createInMemoryEventStore(
 ): EventStore {
   const records = new Map<string, BabyEvent>();
   let activeSleepTimer: ActiveSleepTimer | null = null;
+  let activeBreastTimer: ActiveBreastTimer | null = null;
   for (const item of initialEvents) {
     validateBabyEvent(item);
     records.set(item.id, structuredClone(item));
@@ -183,6 +203,27 @@ export function createInMemoryEventStore(
 
     clearActiveSleepTimer(): Promise<void> {
       activeSleepTimer = null;
+      return Promise.resolve();
+    },
+
+    getActiveBreastTimer(): Promise<ActiveBreastTimer | null> {
+      return Promise.resolve(
+        activeBreastTimer ? structuredClone(activeBreastTimer) : null,
+      );
+    },
+
+    saveActiveBreastTimer(
+      timer: ActiveBreastTimer,
+    ): Promise<ActiveBreastTimer> {
+      if (!isValidActiveBreastTimer(timer)) {
+        throw new Error('Invalid ActiveBreastTimer.');
+      }
+      activeBreastTimer = structuredClone(timer);
+      return Promise.resolve(structuredClone(timer));
+    },
+
+    clearActiveBreastTimer(): Promise<void> {
+      activeBreastTimer = null;
       return Promise.resolve();
     },
   };

@@ -83,18 +83,18 @@
   - *Verificacion*: tests Vitest de ventana de vigilia y duracion del ultimo sueno ante altas, ediciones y borrados.
 
 ## Slice 5: Alimentacion (Lactancia Dual con Intervalos, Mamadera y Extraccion)
-- [ ] **S5-T1: Lactancia materna con cronometros independientes e intervalos `{ start, end }` por lado**
+- [x] **S5-T1: Lactancia materna con cronometros independientes e intervalos `{ start, end }` por lado**
   - Implementar cronometros independientes para pecho izquierdo (`left`) y derecho (`right`) con iniciar, pausar, reanudar y finalizar.
   - `startedAt` y `endedAt` marcan inicio y cierre del evento; en `payload` de `feeding_breast` registrar intervalos `{ start, end: string | null }` por lado (`left` / `right`) para calcular duracion real con pausas aun tras cerrar la app.
   - Determinar y mostrar el indicador visible del **ultimo lado utilizado segun el intervalo mas reciente de la sesion**.
   - *Cubre*: Sec. 3.1, Sec. 6, **CA-1**.
   - *Verificacion*: tests Vitest de suma de intervalos con pausas y deteccion de ultimo lado por intervalo mas reciente + cerrar/reabrir la app durante o entre pausas conserva las duraciones exactas.
-- [ ] **S5-T2: Mamadera / formula y Extraccion**
+- [x] **S5-T2: Mamadera / formula y Extraccion**
   - Formulario rapido de Mamadera (`feeding_bottle`): cantidad (`ml`), tipo (`leche materna`, `formula`, `otro`) y hora ajustable.
   - Formulario rapido de Extraccion (`pumping`): cronometro o duracion manual, cantidad (`ml`) y lado opcional.
   - *Cubre*: Sec. 3.1, Sec. 6.
   - *Verificacion*: ambos registros persisten localmente, aparecen en timeline y permiten edicion/borrado (`deletedAt`).
-- [ ] **S5-T3: Indicador de Estado Actual "Ultima toma"**
+- [x] **S5-T3: Indicador de Estado Actual "Ultima toma"**
   - Unificar calculo puro de la ultima toma (`feeding_breast` o `feeding_bottle`, excluyendo `deletedAt !== null`) en la tarjeta de Estado Actual ("hace cuanto", detalle breve y ultimo pecho segun intervalo mas reciente si aplica).
   - *Cubre*: Sec. 3.1, Sec. 3.5, **CA-3**.
   - *Verificacion*: tests Vitest de calculo de ultima toma + verificacion en UI al editar o borrar.

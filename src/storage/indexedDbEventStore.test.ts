@@ -405,4 +405,36 @@ describe('IndexedDbEventStore & EventStore (S2-T2 / CA-2)', () => {
     await session2.clearActiveSleepTimer();
     expect(await session2.getActiveSleepTimer()).toBeNull();
   });
+
+  it('persists active dual breast timer with intervals across reload (S5-T1 / CA-1)', async () => {
+    const idb = createFakeIdbFactory();
+    const s1 = createIndexedDbEventStore({
+      idbFactory: idb,
+      dbName: 'test-breast-timer-db',
+    });
+
+    await s1.saveActiveBreastTimer({
+      id: 'feeding_breast',
+      startedAt: '2026-11-30T14:00:00.000Z',
+      left: [
+        {
+          start: '2026-11-30T14:00:00.000Z',
+          end: '2026-11-30T14:05:00.000Z',
+        },
+      ],
+      right: [{ start: '2026-11-30T14:06:00.000Z', end: null }],
+    });
+    await s1.close();
+
+    const s2 = createIndexedDbEventStore({
+      idbFactory: idb,
+      dbName: 'test-breast-timer-db',
+    });
+    const loaded = await s2.getActiveBreastTimer();
+    expect(loaded?.left).toHaveLength(1);
+    expect(loaded?.right[0]?.end).toBeNull();
+
+    await s2.clearActiveBreastTimer();
+    expect(await s2.getActiveBreastTimer()).toBeNull();
+  });
 });

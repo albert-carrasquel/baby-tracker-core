@@ -9,6 +9,10 @@ import {
   type SyncStatus,
 } from '../domain/babyEvent';
 import {
+  isValidActiveBreastTimer,
+  type ActiveBreastTimer,
+} from '../domain/feeding';
+import {
   isValidActiveSleepTimer,
   type ActiveSleepTimer,
 } from '../domain/sleep';
@@ -341,6 +345,86 @@ export class IndexedDbEventStore implements EventStore {
       };
       tx.onabort = () => {
         reject(tx.error ?? new Error('IndexedDB timer delete tx aborted.'));
+      };
+    });
+  }
+
+  public async getActiveBreastTimer(): Promise<ActiveBreastTimer | null> {
+    const db = await this.getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(ACTIVE_TIMERS_STORE_NAME, 'readonly');
+      const store = tx.objectStore(ACTIVE_TIMERS_STORE_NAME);
+      const request = store.get('feeding_breast');
+
+      request.onsuccess = () => {
+        const result: unknown = request.result;
+        resolve(isValidActiveBreastTimer(result) ? result : null);
+      };
+      request.onerror = () => {
+        reject(
+          request.error ?? new Error('IndexedDB breast timer get failed.'),
+        );
+      };
+    });
+  }
+
+  public async saveActiveBreastTimer(
+    timer: ActiveBreastTimer,
+  ): Promise<ActiveBreastTimer> {
+    if (!isValidActiveBreastTimer(timer)) {
+      throw new Error('Invalid ActiveBreastTimer.');
+    }
+    const db = await this.getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(ACTIVE_TIMERS_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(ACTIVE_TIMERS_STORE_NAME);
+      const request = store.put(timer);
+
+      request.onerror = () => {
+        reject(
+          request.error ?? new Error('IndexedDB breast timer put failed.'),
+        );
+      };
+      tx.oncomplete = () => {
+        resolve(timer);
+      };
+      tx.onerror = () => {
+        reject(
+          tx.error ?? new Error('IndexedDB breast timer transaction failed.'),
+        );
+      };
+      tx.onabort = () => {
+        reject(
+          tx.error ?? new Error('IndexedDB breast timer transaction aborted.'),
+        );
+      };
+    });
+  }
+
+  public async clearActiveBreastTimer(): Promise<void> {
+    const db = await this.getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(ACTIVE_TIMERS_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(ACTIVE_TIMERS_STORE_NAME);
+      const request = store.delete('feeding_breast');
+
+      request.onerror = () => {
+        reject(
+          request.error ?? new Error('IndexedDB breast timer delete failed.'),
+        );
+      };
+      tx.oncomplete = () => {
+        resolve();
+      };
+      tx.onerror = () => {
+        reject(
+          tx.error ?? new Error('IndexedDB breast timer delete tx failed.'),
+        );
+      };
+      tx.onabort = () => {
+        reject(
+          tx.error ?? new Error('IndexedDB breast timer delete tx aborted.'),
+        );
       };
     });
   }

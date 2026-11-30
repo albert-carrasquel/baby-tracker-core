@@ -6,6 +6,16 @@ import {
   type BabyEventOf,
 } from '../domain/babyEvent';
 import {
+  BOTTLE_MILK_LABELS,
+  BREAST_SIDE_SHORT_LABELS,
+  PUMPING_SIDE_LABELS,
+  getLastBreastSide,
+  getLastFeedingSummary,
+  getLastUsedBreastSide,
+  sumIntervalsMs,
+  type ActiveBreastTimer,
+} from '../domain/feeding';
+import {
   SLEEP_KIND_ICONS,
   SLEEP_KIND_LABELS,
   computeElapsedMs,
@@ -30,6 +40,11 @@ import {
 import { formatLocalTimeHHMM, toLocalDateKey } from '../domain/time';
 import { getDefaultEventStore } from '../storage';
 import { DiaperSheet, type DiaperSheetResult } from './DiaperSheet';
+import {
+  FeedingSheet,
+  type EditableFeedingEvent,
+  type FeedingSheetResult,
+} from './FeedingSheet';
 import { SleepSheet, type SleepSheetResult } from './SleepSheet';
 import './App.css';
 
@@ -73,7 +88,10 @@ export function App() {
   const [events, setEvents] = useState<BabyEvent[]>([]);
   const [activeSleepTimer, setActiveSleepTimer] =
     useState<ActiveSleepTimer | null>(null);
+  const [activeBreastTimer, setActiveBreastTimer] =
+    useState<ActiveBreastTimer | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
   const [diaperOpen, setDiaperOpen] = useState(false);
   const [editingDiaper, setEditingDiaper] = useState<BabyEventOf<'diaper'> | null>(
     null,
@@ -82,17 +100,22 @@ export function App() {
   const [editingSleep, setEditingSleep] = useState<BabyEventOf<'sleep'> | null>(
     null,
   );
+  const [feedingOpen, setFeedingOpen] = useState(false);
+  const [editingFeeding, setEditingFeeding] =
+    useState<EditableFeedingEvent | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const loadLocalState = useCallback(async () => {
     try {
       const store = getDefaultEventStore();
-      const [active, timer] = await Promise.all([
+      const [active, sleepTimer, breastTimer] = await Promise.all([
         store.listActiveEvents(),
         store.getActiveSleepTimer(),
+        store.getActiveBreastTimer(),
       ]);
       setEvents(active);
-      setActiveSleepTimer(timer);
+      setActiveSleepTimer(sleepTimer);
+      setActiveBreastTimer(breastTimer);
       setNowMs(Date.now());
     } catch {
       // Keep UI usable if IndexedDB is temporarily unavailable.
@@ -103,8 +126,11 @@ export function App() {
     void loadLocalState();
   }, [loadLocalState]);
 
+  const hasActiveTimer =
+    activeSleepTimer !== null || activeBreastTimer !== null;
+
   useEffect(() => {
-    const tickMs = activeSleepTimer !== null ? 1000 : 30_000;
+    const tickMs = hasActiveTimer ? 1000 : 30_000;
     const intervalId = window.setInterval(() => {
       setNowMs(Date.now());
     }, tickMs);
@@ -120,7 +146,7 @@ export function App() {
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [activeSleepTimer]);
+  }, [hasActiveTimer]);
 
   useEffect(() => {
     if (toast === null) return;
@@ -197,6 +223,30 @@ export function App() {
     void loadLocalState();
   };
 
+  const handleFeedingSheetClose = () => {
+    setFeedingOpen(false);
+    setEditingFeeding(null);
+  };
+
+  const handleFeedingDone = (result: FeedingSheetResult) => {
+    setFeedingOpen(false);
+    setEditingFeeding(null);
+    if (result.action === 'breast_saved') {
+      setToast('Toma de pecho guardada');
+    } else if (result.action === 'bottle_saved') {
+      setToast('Mamadera guardada');
+    } else if (result.action === 'pumping_saved') {
+      setToast('Extracción guardada');
+    } else if (result.action === 'breast_discarded') {
+      setToast('Toma descartada');
+    } else if (result.action === 'updated') {
+      setToast('Registro actualizado');
+    } else {
+      setToast('Registro eliminado');
+    }
+    void loadLocalState();
+  };
+
   const handleQuickFinishSleep = async () => {
     if (activeSleepTimer === null) return;
     try {
@@ -216,6 +266,8 @@ export function App() {
   const isNightMode = theme === 'night';
   const lastDiaper = getLastDiaperSummary(events, nowMs);
   const sleepSummary = getSleepStatusSummary(events, activeSleepTimer, nowMs);
+  const feedingSummary = getLastFeedingSummary(events, activeBreastTimer, nowMs);
+  const lastUsedBreastSide = getLastUsedBreastSide(events, activeBreastTimer);
   const todayKey = toLocalDateKey(new Date(nowMs).toISOString());
   const todayEvents = getActiveEventsForLocalDate(events, todayKey);
 
@@ -250,6 +302,30 @@ export function App() {
       </header>
 
       <main className="app-main">
+        {feedingSummary.state === 'active' && (
+          <div className="active-timer-banner" role="status">
+            <div className="active-timer-banner__info">
+              <span className="active-timer-banner__label">
+                <span aria-hidden="true">🤱</span> Lactancia ·{' '}
+                {feedingSummary.detail}
+              </span>
+              <span className="active-timer-banner__clock">
+                {feedingSummary.clockText}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="active-timer-banner__btn"
+              onClick={() => {
+                setEditingFeeding(null);
+                setFeedingOpen(true);
+              }}
+            >
+              Abrir
+            </button>
+          </div>
+        )}
+
         {sleepSummary.state === 'sleeping' && (
           <div className="active-timer-banner" role="status">
             <div className="active-timer-banner__info">
@@ -278,7 +354,22 @@ export function App() {
             Estado actual
           </h2>
           <div className="status-cards">
-            <StatusCard icon="🍼" label="Última toma" value="—" />
+            <StatusCard
+              icon="🍼"
+              label={
+                feedingSummary.state === 'active' ? 'Tomando' : 'Última toma'
+              }
+              value={
+                feedingSummary.state === 'none'
+                  ? '—'
+                  : feedingSummary.elapsedText
+              }
+              detail={
+                feedingSummary.state === 'none'
+                  ? undefined
+                  : feedingSummary.detail
+              }
+            />
             <StatusCard
               icon="🧷"
               label="Último pañal"
@@ -322,6 +413,7 @@ export function App() {
                   event={event}
                   onSelectDiaper={(diaper) => setEditingDiaper(diaper)}
                   onSelectSleep={(sleep) => setEditingSleep(sleep)}
+                  onSelectFeeding={(feeding) => setEditingFeeding(feeding)}
                 />
               ))
             )}
@@ -330,7 +422,14 @@ export function App() {
       </main>
 
       <nav className="quick-actions" aria-label="Acciones rápidas">
-        <QuickActionButton icon="🍼" label="Toma" />
+        <QuickActionButton
+          icon="🍼"
+          label="Toma"
+          onClick={() => {
+            setEditingFeeding(null);
+            setFeedingOpen(true);
+          }}
+        />
         <QuickActionButton
           icon="😴"
           label="Sueño"
@@ -362,13 +461,32 @@ export function App() {
 
       {(sleepOpen || editingSleep !== null) && (
         <SleepSheet
-          key={editingSleep?.id ?? (activeSleepTimer ? 'active-sleep' : 'new-sleep')}
+          key={
+            editingSleep?.id ?? (activeSleepTimer ? 'active-sleep' : 'new-sleep')
+          }
           store={getDefaultEventStore()}
           activeTimer={activeSleepTimer}
           nowMs={nowMs}
           initialEvent={editingSleep ?? undefined}
           onClose={handleSleepSheetClose}
           onDone={handleSleepDone}
+        />
+      )}
+
+      {(feedingOpen || editingFeeding !== null) && (
+        <FeedingSheet
+          key={editingFeeding?.id ?? 'feeding-sheet'}
+          store={getDefaultEventStore()}
+          activeTimer={activeBreastTimer}
+          lastUsedBreastSide={lastUsedBreastSide}
+          nowMs={nowMs}
+          initialEvent={editingFeeding ?? undefined}
+          onTimerChange={(next) => {
+            setActiveBreastTimer(next);
+            setNowMs(Date.now());
+          }}
+          onClose={handleFeedingSheetClose}
+          onDone={handleFeedingDone}
         />
       )}
 
@@ -405,8 +523,9 @@ function TimelineItem(props: {
   event: BabyEvent;
   onSelectDiaper: (event: BabyEventOf<'diaper'>) => void;
   onSelectSleep: (event: BabyEventOf<'sleep'>) => void;
+  onSelectFeeding: (event: EditableFeedingEvent) => void;
 }) {
-  const { event, onSelectDiaper, onSelectSleep } = props;
+  const { event, onSelectDiaper, onSelectSleep, onSelectFeeding } = props;
   const timeLabel = formatLocalTimeHHMM(event.startedAt);
 
   if (event.type === 'diaper') {
@@ -470,6 +589,112 @@ function TimelineItem(props: {
         </div>
         <time className="timeline-item__time" dateTime={event.startedAt}>
           {rangeLabel}
+        </time>
+        <span className="timeline-item__chevron" aria-hidden="true">
+          ›
+        </span>
+      </button>
+    );
+  }
+
+  if (event.type === 'feeding_breast') {
+    const totalMs =
+      sumIntervalsMs(event.payload.left) + sumIntervalsMs(event.payload.right);
+    const lastSide = getLastBreastSide(event.payload.left, event.payload.right);
+    const sideText = lastSide
+      ? ` · Últ: ${BREAST_SIDE_SHORT_LABELS[lastSide]}`
+      : '';
+
+    return (
+      <button
+        type="button"
+        className="timeline-item timeline-item--interactive"
+        onClick={() => onSelectFeeding(event)}
+        aria-label={`Editar lactancia de las ${timeLabel}`}
+      >
+        <span className="timeline-item__icon" aria-hidden="true">
+          🤱
+        </span>
+        <div className="timeline-item__body">
+          <div className="timeline-item__title">
+            Pecho ({formatDurationCompact(totalMs)}){sideText}
+          </div>
+          {event.payload.note && (
+            <p className="timeline-item__note">{event.payload.note}</p>
+          )}
+        </div>
+        <time className="timeline-item__time" dateTime={event.startedAt}>
+          {timeLabel}
+        </time>
+        <span className="timeline-item__chevron" aria-hidden="true">
+          ›
+        </span>
+      </button>
+    );
+  }
+
+  if (event.type === 'feeding_bottle') {
+    return (
+      <button
+        type="button"
+        className="timeline-item timeline-item--interactive"
+        onClick={() => onSelectFeeding(event)}
+        aria-label={`Editar mamadera de las ${timeLabel}`}
+      >
+        <span className="timeline-item__icon" aria-hidden="true">
+          🍼
+        </span>
+        <div className="timeline-item__body">
+          <div className="timeline-item__title">
+            Mamadera · {event.payload.amountMl} ml (
+            {BOTTLE_MILK_LABELS[event.payload.milkType]})
+          </div>
+          {event.payload.note && (
+            <p className="timeline-item__note">{event.payload.note}</p>
+          )}
+        </div>
+        <time className="timeline-item__time" dateTime={event.startedAt}>
+          {timeLabel}
+        </time>
+        <span className="timeline-item__chevron" aria-hidden="true">
+          ›
+        </span>
+      </button>
+    );
+  }
+
+  if (event.type === 'pumping') {
+    const parts: string[] = [];
+    if (event.payload.amountMl !== undefined) {
+      parts.push(`${event.payload.amountMl} ml`);
+    }
+    if (event.payload.durationSec !== undefined) {
+      parts.push(formatDurationCompact(event.payload.durationSec * 1000));
+    }
+    if (event.payload.side !== undefined) {
+      parts.push(PUMPING_SIDE_LABELS[event.payload.side]);
+    }
+
+    return (
+      <button
+        type="button"
+        className="timeline-item timeline-item--interactive"
+        onClick={() => onSelectFeeding(event)}
+        aria-label={`Editar extracción de las ${timeLabel}`}
+      >
+        <span className="timeline-item__icon" aria-hidden="true">
+          🧴
+        </span>
+        <div className="timeline-item__body">
+          <div className="timeline-item__title">
+            Extracción{parts.length > 0 ? ` · ${parts.join(' · ')}` : ''}
+          </div>
+          {event.payload.note && (
+            <p className="timeline-item__note">{event.payload.note}</p>
+          )}
+        </div>
+        <time className="timeline-item__time" dateTime={event.startedAt}>
+          {timeLabel}
         </time>
         <span className="timeline-item__chevron" aria-hidden="true">
           ›

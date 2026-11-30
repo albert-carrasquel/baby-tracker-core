@@ -603,6 +603,97 @@ body {
   color: var(--color-text);
 }
 
+/* --- Feeding dual breast timers & presets (S5) ---------------- */
+.sheet__tabs--three {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.last-side-badge {
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-muted);
+  padding: 8px 12px;
+  border-radius: 10px;
+}
+
+.breast-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.breast-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 10px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+}
+
+.breast-card--running {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
+
+.breast-card__label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.breast-card__clock {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.breast-card__btn {
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  border-radius: var(--radius-btn);
+  background: var(--color-accent);
+  color: var(--color-bg);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.preset-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.preset-chip {
+  min-height: 40px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.preset-chip--active {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.sheet__two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
 /* --- Toast ---------------------------------------------------- */
 .toast {
   position: fixed;
