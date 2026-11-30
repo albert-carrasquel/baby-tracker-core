@@ -6,6 +6,15 @@ import {
   type BabyEventOf,
 } from '../domain/babyEvent';
 import {
+  SLEEP_KIND_ICONS,
+  SLEEP_KIND_LABELS,
+  computeElapsedMs,
+  finalizeSleepTimer,
+  formatDurationCompact,
+  getSleepStatusSummary,
+  type ActiveSleepTimer,
+} from '../domain/sleep';
+import {
   DIAPER_KIND_ICONS,
   DIAPER_KIND_LABELS,
   getLastDiaperSummary,
@@ -21,6 +30,7 @@ import {
 import { formatLocalTimeHHMM, toLocalDateKey } from '../domain/time';
 import { getDefaultEventStore } from '../storage';
 import { DiaperSheet, type DiaperSheetResult } from './DiaperSheet';
+import { SleepSheet, type SleepSheetResult } from './SleepSheet';
 import './App.css';
 
 function applyThemeToDocument(mode: ThemeMode): void {
@@ -61,18 +71,28 @@ export function App() {
   );
   const [theme, setTheme] = useState<ThemeMode>(getInitialThemeFromDomOrStorage);
   const [events, setEvents] = useState<BabyEvent[]>([]);
+  const [activeSleepTimer, setActiveSleepTimer] =
+    useState<ActiveSleepTimer | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [diaperOpen, setDiaperOpen] = useState(false);
   const [editingDiaper, setEditingDiaper] = useState<BabyEventOf<'diaper'> | null>(
     null,
   );
+  const [sleepOpen, setSleepOpen] = useState(false);
+  const [editingSleep, setEditingSleep] = useState<BabyEventOf<'sleep'> | null>(
+    null,
+  );
   const [toast, setToast] = useState<string | null>(null);
 
-  const loadActiveEvents = useCallback(async () => {
+  const loadLocalState = useCallback(async () => {
     try {
       const store = getDefaultEventStore();
-      const active = await store.listActiveEvents();
+      const [active, timer] = await Promise.all([
+        store.listActiveEvents(),
+        store.getActiveSleepTimer(),
+      ]);
       setEvents(active);
+      setActiveSleepTimer(timer);
       setNowMs(Date.now());
     } catch {
       // Keep UI usable if IndexedDB is temporarily unavailable.
@@ -80,13 +100,14 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void loadActiveEvents();
-  }, [loadActiveEvents]);
+    void loadLocalState();
+  }, [loadLocalState]);
 
   useEffect(() => {
+    const tickMs = activeSleepTimer !== null ? 1000 : 30_000;
     const intervalId = window.setInterval(() => {
       setNowMs(Date.now());
-    }, 30_000);
+    }, tickMs);
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
@@ -99,7 +120,7 @@ export function App() {
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, []);
+  }, [activeSleepTimer]);
 
   useEffect(() => {
     if (toast === null) return;
@@ -151,11 +172,50 @@ export function App() {
     } else {
       setToast('Registro eliminado');
     }
-    void loadActiveEvents();
+    void loadLocalState();
+  };
+
+  const handleSleepSheetClose = () => {
+    setSleepOpen(false);
+    setEditingSleep(null);
+  };
+
+  const handleSleepDone = (result: SleepSheetResult) => {
+    setSleepOpen(false);
+    setEditingSleep(null);
+    if (result.action === 'timer_started') {
+      setToast(`Sueño iniciado (${SLEEP_KIND_LABELS[result.kind].toLowerCase()})`);
+    } else if (result.action === 'timer_finished' || result.action === 'created') {
+      setToast(`Sueño guardado (${SLEEP_KIND_LABELS[result.kind].toLowerCase()})`);
+    } else if (result.action === 'updated') {
+      setToast('Sueño actualizado');
+    } else if (result.action === 'timer_discarded') {
+      setToast('Cronómetro descartado');
+    } else {
+      setToast('Registro eliminado');
+    }
+    void loadLocalState();
+  };
+
+  const handleQuickFinishSleep = async () => {
+    if (activeSleepTimer === null) return;
+    try {
+      const store = getDefaultEventStore();
+      const finished = finalizeSleepTimer(activeSleepTimer);
+      await store.saveNewEvent(finished);
+      await store.clearActiveSleepTimer();
+      setToast(
+        `Sueño guardado (${SLEEP_KIND_LABELS[activeSleepTimer.kind].toLowerCase()})`,
+      );
+      void loadLocalState();
+    } catch {
+      setToast('No se pudo finalizar el sueño');
+    }
   };
 
   const isNightMode = theme === 'night';
   const lastDiaper = getLastDiaperSummary(events, nowMs);
+  const sleepSummary = getSleepStatusSummary(events, activeSleepTimer, nowMs);
   const todayKey = toLocalDateKey(new Date(nowMs).toISOString());
   const todayEvents = getActiveEventsForLocalDate(events, todayKey);
 
@@ -190,6 +250,29 @@ export function App() {
       </header>
 
       <main className="app-main">
+        {sleepSummary.state === 'sleeping' && (
+          <div className="active-timer-banner" role="status">
+            <div className="active-timer-banner__info">
+              <span className="active-timer-banner__label">
+                <span aria-hidden="true">
+                  {SLEEP_KIND_ICONS[sleepSummary.timer.kind]}
+                </span>{' '}
+                Durmiendo · {sleepSummary.kindLabel}
+              </span>
+              <span className="active-timer-banner__clock">
+                {sleepSummary.clockText}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="active-timer-banner__btn"
+              onClick={() => void handleQuickFinishSleep()}
+            >
+              Finalizar
+            </button>
+          </div>
+        )}
+
         <section aria-labelledby="status-heading">
           <h2 id="status-heading" className="status-section__heading">
             Estado actual
@@ -202,7 +285,24 @@ export function App() {
               value={lastDiaper ? lastDiaper.elapsedText : '—'}
               detail={lastDiaper?.kindLabel}
             />
-            <StatusCard icon="😴" label="Vigilia" value="—" />
+            <StatusCard
+              icon="😴"
+              label={sleepSummary.state === 'sleeping' ? 'Durmiendo' : 'Vigilia'}
+              value={
+                sleepSummary.state === 'sleeping'
+                  ? sleepSummary.elapsedText
+                  : sleepSummary.state === 'awake'
+                    ? sleepSummary.wakeElapsedText
+                    : '—'
+              }
+              detail={
+                sleepSummary.state === 'sleeping'
+                  ? sleepSummary.kindLabel
+                  : sleepSummary.state === 'awake'
+                    ? `Últ: ${sleepSummary.lastSleepDurationText}`
+                    : undefined
+              }
+            />
           </div>
         </section>
 
@@ -221,6 +321,7 @@ export function App() {
                   key={event.id}
                   event={event}
                   onSelectDiaper={(diaper) => setEditingDiaper(diaper)}
+                  onSelectSleep={(sleep) => setEditingSleep(sleep)}
                 />
               ))
             )}
@@ -230,7 +331,14 @@ export function App() {
 
       <nav className="quick-actions" aria-label="Acciones rápidas">
         <QuickActionButton icon="🍼" label="Toma" />
-        <QuickActionButton icon="😴" label="Sueño" />
+        <QuickActionButton
+          icon="😴"
+          label="Sueño"
+          onClick={() => {
+            setEditingSleep(null);
+            setSleepOpen(true);
+          }}
+        />
         <QuickActionButton
           icon="🧷"
           label="Pañal"
@@ -249,6 +357,18 @@ export function App() {
           initialEvent={editingDiaper ?? undefined}
           onClose={handleDiaperSheetClose}
           onDone={handleDiaperDone}
+        />
+      )}
+
+      {(sleepOpen || editingSleep !== null) && (
+        <SleepSheet
+          key={editingSleep?.id ?? (activeSleepTimer ? 'active-sleep' : 'new-sleep')}
+          store={getDefaultEventStore()}
+          activeTimer={activeSleepTimer}
+          nowMs={nowMs}
+          initialEvent={editingSleep ?? undefined}
+          onClose={handleSleepSheetClose}
+          onDone={handleSleepDone}
         />
       )}
 
@@ -284,8 +404,9 @@ function StatusCard(props: {
 function TimelineItem(props: {
   event: BabyEvent;
   onSelectDiaper: (event: BabyEventOf<'diaper'>) => void;
+  onSelectSleep: (event: BabyEventOf<'sleep'>) => void;
 }) {
-  const { event, onSelectDiaper } = props;
+  const { event, onSelectDiaper, onSelectSleep } = props;
   const timeLabel = formatLocalTimeHHMM(event.startedAt);
 
   if (event.type === 'diaper') {
@@ -309,6 +430,46 @@ function TimelineItem(props: {
         </div>
         <time className="timeline-item__time" dateTime={event.startedAt}>
           {timeLabel}
+        </time>
+        <span className="timeline-item__chevron" aria-hidden="true">
+          ›
+        </span>
+      </button>
+    );
+  }
+
+  if (event.type === 'sleep') {
+    const icon = SLEEP_KIND_ICONS[event.payload.kind];
+    const kindLabel = SLEEP_KIND_LABELS[event.payload.kind];
+    const endLabel =
+      event.endedAt !== null ? formatLocalTimeHHMM(event.endedAt) : null;
+    const durationLabel =
+      event.endedAt !== null
+        ? formatDurationCompact(computeElapsedMs(event.startedAt, event.endedAt))
+        : null;
+    const rangeLabel = endLabel ? `${timeLabel}–${endLabel}` : timeLabel;
+
+    return (
+      <button
+        type="button"
+        className="timeline-item timeline-item--interactive"
+        onClick={() => onSelectSleep(event)}
+        aria-label={`Editar sueño ${kindLabel} de ${rangeLabel}`}
+      >
+        <span className="timeline-item__icon" aria-hidden="true">
+          {icon}
+        </span>
+        <div className="timeline-item__body">
+          <div className="timeline-item__title">
+            Sueño · {kindLabel}
+            {durationLabel ? ` (${durationLabel})` : ''}
+          </div>
+          {event.payload.note && (
+            <p className="timeline-item__note">{event.payload.note}</p>
+          )}
+        </div>
+        <time className="timeline-item__time" dateTime={event.startedAt}>
+          {rangeLabel}
         </time>
         <span className="timeline-item__chevron" aria-hidden="true">
           ›

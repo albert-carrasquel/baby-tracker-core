@@ -9,14 +9,19 @@ import {
   type SyncStatus,
 } from '../domain/babyEvent';
 import {
+  isValidActiveSleepTimer,
+  type ActiveSleepTimer,
+} from '../domain/sleep';
+import {
   normalizeNewLocalEvent,
   sortEventsNewestFirst,
   type EventStore,
 } from './eventStore';
 
 export const LOCAL_DB_NAME = 'baby-tracker-core-db';
-export const LOCAL_DB_VERSION = 1;
+export const LOCAL_DB_VERSION = 2;
 export const EVENTS_STORE_NAME = 'events';
+export const ACTIVE_TIMERS_STORE_NAME = 'active_timers';
 
 export const EVENT_INDEX_STARTED_AT = 'by_startedAt';
 export const EVENT_INDEX_TYPE = 'by_type';
@@ -52,6 +57,11 @@ function openEventsDatabase(
         });
         store.createIndex(EVENT_INDEX_UPDATED_AT, 'updatedAt', {
           unique: false,
+        });
+      }
+      if (!db.objectStoreNames.contains(ACTIVE_TIMERS_STORE_NAME)) {
+        db.createObjectStore(ACTIVE_TIMERS_STORE_NAME, {
+          keyPath: 'id',
         });
       }
     };
@@ -265,6 +275,72 @@ export class IndexedDbEventStore implements EventStore {
       };
       tx.onabort = () => {
         reject(tx.error ?? new Error('IndexedDB clear transaction aborted.'));
+      };
+    });
+  }
+
+  public async getActiveSleepTimer(): Promise<ActiveSleepTimer | null> {
+    const db = await this.getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(ACTIVE_TIMERS_STORE_NAME, 'readonly');
+      const store = tx.objectStore(ACTIVE_TIMERS_STORE_NAME);
+      const request = store.get('sleep');
+
+      request.onsuccess = () => {
+        const result: unknown = request.result;
+        resolve(isValidActiveSleepTimer(result) ? result : null);
+      };
+      request.onerror = () => {
+        reject(request.error ?? new Error('IndexedDB timer get failed.'));
+      };
+    });
+  }
+
+  public async saveActiveSleepTimer(
+    timer: ActiveSleepTimer,
+  ): Promise<ActiveSleepTimer> {
+    if (!isValidActiveSleepTimer(timer)) {
+      throw new Error('Invalid ActiveSleepTimer.');
+    }
+    const db = await this.getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(ACTIVE_TIMERS_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(ACTIVE_TIMERS_STORE_NAME);
+      const request = store.put(timer);
+
+      request.onerror = () => {
+        reject(request.error ?? new Error('IndexedDB timer put failed.'));
+      };
+      tx.oncomplete = () => {
+        resolve(timer);
+      };
+      tx.onerror = () => {
+        reject(tx.error ?? new Error('IndexedDB timer transaction failed.'));
+      };
+      tx.onabort = () => {
+        reject(tx.error ?? new Error('IndexedDB timer transaction aborted.'));
+      };
+    });
+  }
+
+  public async clearActiveSleepTimer(): Promise<void> {
+    const db = await this.getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(ACTIVE_TIMERS_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(ACTIVE_TIMERS_STORE_NAME);
+      const request = store.delete('sleep');
+
+      request.onerror = () => {
+        reject(request.error ?? new Error('IndexedDB timer delete failed.'));
+      };
+      tx.oncomplete = () => {
+        resolve();
+      };
+      tx.onerror = () => {
+        reject(tx.error ?? new Error('IndexedDB timer delete tx failed.'));
+      };
+      tx.onabort = () => {
+        reject(tx.error ?? new Error('IndexedDB timer delete tx aborted.'));
       };
     });
   }

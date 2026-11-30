@@ -71,12 +71,12 @@
   - *Verificacion*: tests unitarios en Vitest de borrado logico y recalculo en cascada (al borrar el ultimo evento vuelve al anterior o a "sin registros" sin huerfanos).
 
 ## Slice 4: Sueno (Cronometro Persistente, Manual y Ventana de Vigilia)
-- [ ] **S4-T1: Motor de cronometro persistente por timestamps (`sleep`)**
+- [x] **S4-T1: Motor de cronometro persistente por timestamps (`sleep`)**
   - Persistir cronometro de sueno activo en IndexedDB (`startedAt` ISO UTC, `kind: 'nap' | 'night'`) y calcular duracion real por diferencia `Date.now() - startedAt`.
   - Al finalizar, guardar `BabyEvent` (`type: 'sleep'`) con `startedAt`, `endedAt` y `payload: { kind }`.
   - *Cubre*: Sec. 3.2, Sec. 6, **CA-1**.
   - *Verificacion*: tests Vitest de calculo de duracion + cerrar la PWA/bloquear pantalla durante el cronometro y reabrir mantiene la duracion real exacta.
-- [ ] **S4-T2: Carga/edicion manual de sueno e indicadores de vigilia**
+- [x] **S4-T2: Carga/edicion manual de sueno e indicadores de vigilia**
   - Agregar formulario rapido para cargar o editar manualmente inicio, fin y tipo (`nap` / `night`) de siestas/sueno nocturno.
   - Mostrar en Estado Actual la **ventana de vigilia actual** (tiempo desde el ultimo despertar) y la **duracion del ultimo sueno**, excluyendo eventos borrados (`deletedAt`).
   - *Cubre*: Sec. 3.2, Sec. 3.5, **CA-1**, **CA-3**.

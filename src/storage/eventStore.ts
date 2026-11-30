@@ -9,6 +9,11 @@ import {
   type SyncStatus,
 } from '../domain/babyEvent';
 
+import {
+  isValidActiveSleepTimer,
+  type ActiveSleepTimer,
+} from '../domain/sleep';
+
 export interface EventStore {
   /**
    * Persists a newly created local event, enforcing `deletedAt: null` and
@@ -55,6 +60,21 @@ export interface EventStore {
    * Clears all local events (used in tests and explicit secure sign-out).
    */
   clearAllEvents(): Promise<void>;
+
+  /**
+   * Reads the persisted active sleep timer (or null if none is running).
+   */
+  getActiveSleepTimer(): Promise<ActiveSleepTimer | null>;
+
+  /**
+   * Persists the active sleep timer so it survives app close/screen lock (CA-1).
+   */
+  saveActiveSleepTimer(timer: ActiveSleepTimer): Promise<ActiveSleepTimer>;
+
+  /**
+   * Removes the active sleep timer after finishing or discarding it.
+   */
+  clearActiveSleepTimer(): Promise<void>;
 }
 
 export function sortEventsNewestFirst<T extends BabyEvent>(events: T[]): T[] {
@@ -88,6 +108,7 @@ export function createInMemoryEventStore(
   initialEvents: readonly BabyEvent[] = [],
 ): EventStore {
   const records = new Map<string, BabyEvent>();
+  let activeSleepTimer: ActiveSleepTimer | null = null;
   for (const item of initialEvents) {
     validateBabyEvent(item);
     records.set(item.id, structuredClone(item));
@@ -143,6 +164,25 @@ export function createInMemoryEventStore(
 
     clearAllEvents(): Promise<void> {
       records.clear();
+      return Promise.resolve();
+    },
+
+    getActiveSleepTimer(): Promise<ActiveSleepTimer | null> {
+      return Promise.resolve(
+        activeSleepTimer ? structuredClone(activeSleepTimer) : null,
+      );
+    },
+
+    saveActiveSleepTimer(timer: ActiveSleepTimer): Promise<ActiveSleepTimer> {
+      if (!isValidActiveSleepTimer(timer)) {
+        throw new Error('Invalid ActiveSleepTimer.');
+      }
+      activeSleepTimer = structuredClone(timer);
+      return Promise.resolve(structuredClone(timer));
+    },
+
+    clearActiveSleepTimer(): Promise<void> {
+      activeSleepTimer = null;
       return Promise.resolve();
     },
   };

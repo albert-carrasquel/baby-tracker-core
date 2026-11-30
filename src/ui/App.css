@@ -506,6 +506,103 @@ body {
   cursor: pointer;
 }
 
+/* --- Sleep active banner & tabs (S4-T1 / S4-T2) -------------- */
+.active-timer-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--color-accent-soft);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-card);
+  padding: 12px 14px;
+}
+
+.active-timer-banner__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.active-timer-banner__label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.active-timer-banner__clock {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.active-timer-banner__btn {
+  min-height: 42px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: var(--radius-btn);
+  background: var(--color-accent);
+  color: var(--color-bg);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sheet__tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: var(--color-surface-muted);
+  padding: 4px;
+  border-radius: var(--radius-btn);
+}
+
+.sheet__tab {
+  min-height: 38px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sheet__tab--active {
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-card);
+}
+
+.sheet__kinds--two {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.timer-display {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 12px;
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-card);
+}
+
+.timer-display__badge {
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+  font-weight: 600;
+}
+
+.timer-display__clock {
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
 /* --- Toast ---------------------------------------------------- */
 .toast {
   position: fixed;

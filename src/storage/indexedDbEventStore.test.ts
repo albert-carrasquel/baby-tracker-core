@@ -137,6 +137,15 @@ function createFakeIdbFactory() {
                       () => queueMicrotask(() => tx.oncomplete?.(new Event('complete'))),
                     );
                   },
+                  delete(key: string) {
+                    return makeRequest(
+                      () => {
+                        meta.records.delete(key);
+                        return undefined;
+                      },
+                      () => queueMicrotask(() => tx.oncomplete?.(new Event('complete'))),
+                    );
+                  },
                   index(indexName: string) {
                     const field = meta.indexes.get(indexName);
                     if (!field) {
@@ -367,5 +376,33 @@ describe('IndexedDbEventStore & EventStore (S2-T2 / CA-2)', () => {
     expect((await mem.listActiveEvents()).map((e) => e.id)).toEqual([diaper.id]);
     await mem.clearAllEvents();
     expect(await mem.listAllEvents()).toEqual([]);
+  });
+
+  it('persists active sleep timer in IndexedDB across app close/reopen (S4-T1 / CA-1)', async () => {
+    const idb = createFakeIdbFactory();
+    const session1 = createIndexedDbEventStore({
+      idbFactory: idb,
+      dbName: 'test-timer-db',
+    });
+
+    await session1.saveActiveSleepTimer({
+      id: 'sleep',
+      startedAt: '2026-11-30T13:00:00.000Z',
+      kind: 'night',
+    });
+    await session1.close();
+
+    const session2 = createIndexedDbEventStore({
+      idbFactory: idb,
+      dbName: 'test-timer-db',
+    });
+    expect(await session2.getActiveSleepTimer()).toEqual({
+      id: 'sleep',
+      startedAt: '2026-11-30T13:00:00.000Z',
+      kind: 'night',
+    });
+
+    await session2.clearActiveSleepTimer();
+    expect(await session2.getActiveSleepTimer()).toBeNull();
   });
 });
