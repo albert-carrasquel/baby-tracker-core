@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EventStore } from '../storage';
 import {
   fromSupabaseRow,
@@ -27,23 +27,31 @@ export function getSupabaseConfig(): SupabaseConfig | null {
   return { url, anonKey, defaultBabyId };
 }
 
-let cachedClient: SupabaseClient | null = null;
+let cachedClientPromise: Promise<SupabaseClient | null> | null = null;
 
-export function getSupabaseClient(): SupabaseClient | null {
+/**
+ * Lazily loads the official `@supabase/supabase-js` SDK only when Supabase is
+ * configured, keeping the initial PWA bundle lean for entry-level Android
+ * devices (Samsung Galaxy A07).
+ */
+export function getSupabaseClient(): Promise<SupabaseClient | null> {
   const config = getSupabaseConfig();
   if (config === null) {
-    return null;
+    return Promise.resolve(null);
   }
-  if (cachedClient === null) {
-    cachedClient = createClient(config.url, config.anonKey, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: false,
-      },
-    });
+  if (cachedClientPromise === null) {
+    cachedClientPromise = import('@supabase/supabase-js').then(
+      ({ createClient }) =>
+        createClient(config.url, config.anonKey, {
+          auth: {
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: false,
+          },
+        }),
+    );
   }
-  return cachedClient;
+  return cachedClientPromise;
 }
 
 export function createSupabaseRemoteAdapter(

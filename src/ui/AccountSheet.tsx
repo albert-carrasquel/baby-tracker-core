@@ -34,7 +34,6 @@ export function AccountSheet({
   onClose,
 }: AccountSheetProps) {
   const config = getSupabaseConfig();
-  const client = getSupabaseClient();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -52,7 +51,7 @@ export function AccountSheet({
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
-    if (busy || !client || !config) return;
+    if (busy || !config) return;
     if (!isOnline) {
       setError('Necesitás conexión a internet para iniciar sesión por primera vez.');
       return;
@@ -61,6 +60,12 @@ export function AccountSheet({
     setBusy(true);
     setError(null);
     try {
+      const client = await getSupabaseClient();
+      if (!client) {
+        setError('Supabase no está configurado.');
+        setBusy(false);
+        return;
+      }
       const { data, error: authError } = await client.auth.signInWithPassword({
         email: email.trim(),
         password,
@@ -88,6 +93,7 @@ export function AccountSheet({
     setBusy(true);
     setError(null);
     try {
+      const client = await getSupabaseClient();
       await performSecureSignOut(store, client);
       await onAuthChanged();
       onClose();

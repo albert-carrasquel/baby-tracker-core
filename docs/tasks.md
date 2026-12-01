@@ -134,11 +134,11 @@
   - *Verificacion*: tests Vitest de merge LWW (incluyendo conflictos edicion vs borrado por `updatedAt`) + prueba offline -> online entre dos cuidadores sin datos huerfanos.
 
 ## Slice 8: Optimizacion Android Gama de Entrada, Auditoria de Seguridad y Cierre MVP
-- [ ] **S8-T1: Verificacion integral de Criterios de Aceptacion (CA-1 a CA-5)**
+- [x] **S8-T1: Verificacion integral de Criterios de Aceptacion (CA-1 a CA-5)**
   - Ejecutar suite completa de **Vitest** y pruebas end-to-end manuales cubriendo: cronometros con pausas tras cierre, offline -> online, edicion/borrado `deletedAt` sin huerfanos, dos cuidadores compartiendo el `babyId` preconfigurado y persistencia de Modo Noche.
   - *Cubre*: Sec. 5 (**CA-1** a **CA-5**).
   - *Verificacion*: toda la suite Vitest y los 5 criterios pasan sin regresiones.
-- [ ] **S8-T2: Auditoria de rendimiento (Samsung Galaxy A07), seguridad/dependencias y alcance MVP**
+- [x] **S8-T2: Auditoria de rendimiento (Samsung Galaxy A07), seguridad/dependencias y alcance MVP**
   - Verificar peso de bundle JS/CSS, tiempo de arranque offline y respuesta tactil de 1-2 toques.
   - Ejecutar `npm audit` (0 vulnerabilidades), verificar que `package.json` contenga solo librerias oficiales aprobadas, revisar que no existan secretos/PII en archivos versionados y confirmar ausencia total de anuncios o features v2+.
   - *Cubre*: Sec. 1, Sec. 2.1, Sec. 4.

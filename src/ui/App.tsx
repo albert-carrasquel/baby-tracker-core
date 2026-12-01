@@ -150,8 +150,11 @@ export function App() {
 
   const syncWithRemote = useCallback(async () => {
     const config = getSupabaseConfig();
-    const client = getSupabaseClient();
-    if (!config || !client || !authUser || !navigator.onLine) {
+    if (!config || !authUser || !navigator.onLine) {
+      return;
+    }
+    const client = await getSupabaseClient();
+    if (!client) {
       return;
     }
     setSyncing(true);
@@ -172,7 +175,7 @@ export function App() {
   }, [authUser, loadLocalState]);
 
   const refreshAuthSession = useCallback(async () => {
-    const client = getSupabaseClient();
+    const client = await getSupabaseClient();
     if (!client) {
       setAuthUser(null);
       return;
