@@ -44,6 +44,8 @@ export type FeedingSheetResult =
 
 interface FeedingSheetProps {
   readonly store: EventStore;
+  readonly babyId?: string;
+  readonly createdBy?: string;
   readonly activeTimer: ActiveBreastTimer | null;
   readonly lastUsedBreastSide: BreastSide | null;
   readonly nowMs: number;
@@ -61,6 +63,8 @@ const PUMPING_SIDES: readonly PumpingSide[] = ['left', 'right', 'both'];
 
 export function FeedingSheet({
   store,
+  babyId,
+  createdBy,
   activeTimer,
   lastUsedBreastSide,
   nowMs,
@@ -147,7 +151,11 @@ export function FeedingSheet({
     setSaving(true);
     setError(null);
     try {
-      const event = finalizeBreastTimer(activeTimer, { note });
+      const event = finalizeBreastTimer(activeTimer, {
+        note,
+        babyId,
+        createdBy,
+      });
       await store.saveNewEvent(event);
       await store.clearActiveBreastTimer();
       onTimerChange(null);
@@ -202,6 +210,8 @@ export function FeedingSheet({
           milkType,
           startedAt,
           note,
+          babyId,
+          createdBy,
         });
         await store.saveNewEvent(created);
         onDone({ action: 'bottle_saved' });
@@ -249,6 +259,8 @@ export function FeedingSheet({
           side: pumpSide,
           startedAt,
           note,
+          babyId,
+          createdBy,
         });
         await store.saveNewEvent(created);
         onDone({ action: 'pumping_saved' });

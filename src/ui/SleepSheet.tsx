@@ -33,6 +33,8 @@ export type SleepSheetResult =
 
 interface SleepSheetProps {
   readonly store: EventStore;
+  readonly babyId?: string;
+  readonly createdBy?: string;
   readonly activeTimer: ActiveSleepTimer | null;
   readonly nowMs: number;
   readonly initialEvent?: BabyEventOf<'sleep'>;
@@ -44,6 +46,8 @@ const SLEEP_KINDS: readonly SleepKind[] = ['nap', 'night'];
 
 export function SleepSheet({
   store,
+  babyId,
+  createdBy,
   activeTimer,
   nowMs,
   initialEvent,
@@ -103,7 +107,11 @@ export function SleepSheet({
     setSaving(true);
     setError(null);
     try {
-      const event = finalizeSleepTimer(activeTimer, { note });
+      const event = finalizeSleepTimer(activeTimer, {
+        note,
+        babyId,
+        createdBy,
+      });
       await store.saveNewEvent(event);
       await store.clearActiveSleepTimer();
       onDone({ action: 'timer_finished', kind: activeTimer.kind });
@@ -157,6 +165,8 @@ export function SleepSheet({
           startedAt,
           endedAt,
           note,
+          babyId,
+          createdBy,
         });
         await store.saveNewEvent(created);
         onDone({ action: 'created', kind });

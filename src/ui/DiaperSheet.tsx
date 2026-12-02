@@ -16,6 +16,8 @@ export type DiaperSheetResult =
 
 interface DiaperSheetProps {
   readonly store: EventStore;
+  readonly babyId?: string;
+  readonly createdBy?: string;
   readonly initialEvent?: BabyEventOf<'diaper'>;
   readonly onClose: () => void;
   readonly onDone: (result: DiaperSheetResult) => void;
@@ -34,6 +36,8 @@ const KIND_OPTIONS: ReadonlyArray<{ kind: DiaperKind; icon: string; label: strin
  */
 export function DiaperSheet({
   store,
+  babyId,
+  createdBy,
   initialEvent,
   onClose,
   onDone,
@@ -72,7 +76,13 @@ export function DiaperSheet({
     setSaving(true);
     setError(null);
     try {
-      const event = createDiaperEvent({ diaperKind: kind, startedAt, note });
+      const event = createDiaperEvent({
+        diaperKind: kind,
+        startedAt,
+        note,
+        babyId,
+        createdBy,
+      });
       await store.saveNewEvent(event);
       onDone({ action: 'created', kind });
     } catch {

@@ -23,7 +23,7 @@ import {
 } from './eventStore';
 
 export const LOCAL_DB_NAME = 'baby-tracker-core-db';
-export const LOCAL_DB_VERSION = 2;
+export const LOCAL_DB_VERSION = 3;
 export const EVENTS_STORE_NAME = 'events';
 export const ACTIVE_TIMERS_STORE_NAME = 'active_timers';
 
@@ -285,6 +285,9 @@ export class IndexedDbEventStore implements EventStore {
 
   public async getActiveSleepTimer(): Promise<ActiveSleepTimer | null> {
     const db = await this.getDb();
+    if (!db.objectStoreNames.contains(ACTIVE_TIMERS_STORE_NAME)) {
+      return null;
+    }
     return new Promise((resolve, reject) => {
       const tx = db.transaction(ACTIVE_TIMERS_STORE_NAME, 'readonly');
       const store = tx.objectStore(ACTIVE_TIMERS_STORE_NAME);
@@ -351,6 +354,9 @@ export class IndexedDbEventStore implements EventStore {
 
   public async getActiveBreastTimer(): Promise<ActiveBreastTimer | null> {
     const db = await this.getDb();
+    if (!db.objectStoreNames.contains(ACTIVE_TIMERS_STORE_NAME)) {
+      return null;
+    }
     return new Promise((resolve, reject) => {
       const tx = db.transaction(ACTIVE_TIMERS_STORE_NAME, 'readonly');
       const store = tx.objectStore(ACTIVE_TIMERS_STORE_NAME);

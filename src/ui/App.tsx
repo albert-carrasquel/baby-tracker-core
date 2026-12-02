@@ -128,23 +128,30 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
 
   const loadLocalState = useCallback(async () => {
+    const store = getDefaultEventStore();
     try {
-      const store = getDefaultEventStore();
-      const [active, sleepTimer, breastTimer, pending, errored] =
-        await Promise.all([
-          store.listActiveEvents(),
-          store.getActiveSleepTimer(),
-          store.getActiveBreastTimer(),
-          store.listEventsBySyncStatus('pending'),
-          store.listEventsBySyncStatus('error'),
-        ]);
+      const [active, pending, errored] = await Promise.all([
+        store.listActiveEvents(),
+        store.listEventsBySyncStatus('pending'),
+        store.listEventsBySyncStatus('error'),
+      ]);
       setEvents(active);
-      setActiveSleepTimer(sleepTimer);
-      setActiveBreastTimer(breastTimer);
       setPendingCount(pending.length + errored.length);
       setNowMs(Date.now());
     } catch {
       // Keep UI usable if IndexedDB is temporarily unavailable.
+    }
+
+    try {
+      const [sleepTimer, breastTimer] = await Promise.all([
+        store.getActiveSleepTimer(),
+        store.getActiveBreastTimer(),
+      ]);
+      setActiveSleepTimer(sleepTimer);
+      setActiveBreastTimer(breastTimer);
+    } catch {
+      setActiveSleepTimer(null);
+      setActiveBreastTimer(null);
     }
   }, []);
 
@@ -265,6 +272,11 @@ export function App() {
     setEditingDiaper(null);
   };
 
+  const refreshAndSync = useCallback(async () => {
+    await loadLocalState();
+    await syncWithRemote();
+  }, [loadLocalState, syncWithRemote]);
+
   const handleDiaperDone = (result: DiaperSheetResult) => {
     setDiaperOpen(false);
     setEditingDiaper(null);
@@ -279,7 +291,7 @@ export function App() {
     } else {
       setToast('Registro eliminado');
     }
-    void loadLocalState();
+    void refreshAndSync();
   };
 
   const handleSleepSheetClose = () => {
@@ -301,7 +313,7 @@ export function App() {
     } else {
       setToast('Registro eliminado');
     }
-    void loadLocalState();
+    void refreshAndSync();
   };
 
   const handleFeedingSheetClose = () => {
@@ -325,7 +337,7 @@ export function App() {
     } else {
       setToast('Registro eliminado');
     }
-    void loadLocalState();
+    void refreshAndSync();
   };
 
   const handleHealthSheetClose = () => {
@@ -349,20 +361,27 @@ export function App() {
     } else {
       setToast('Registro eliminado');
     }
-    void loadLocalState();
+    void refreshAndSync();
   };
+
+  const supabaseConfig = getSupabaseConfig();
+  const activeBabyId = authUser ? supabaseConfig?.defaultBabyId : undefined;
+  const activeUserId = authUser?.id;
 
   const handleQuickFinishSleep = async () => {
     if (activeSleepTimer === null) return;
     try {
       const store = getDefaultEventStore();
-      const finished = finalizeSleepTimer(activeSleepTimer);
+      const finished = finalizeSleepTimer(activeSleepTimer, {
+        babyId: activeBabyId,
+        createdBy: activeUserId,
+      });
       await store.saveNewEvent(finished);
       await store.clearActiveSleepTimer();
       setToast(
         `Sueño guardado (${SLEEP_KIND_LABELS[activeSleepTimer.kind].toLowerCase()})`,
       );
-      void loadLocalState();
+      void refreshAndSync();
     } catch {
       setToast('No se pudo finalizar el sueño');
     }
@@ -576,6 +595,8 @@ export function App() {
         <DiaperSheet
           key={editingDiaper?.id ?? 'new-diaper'}
           store={getDefaultEventStore()}
+          babyId={activeBabyId}
+          createdBy={activeUserId}
           initialEvent={editingDiaper ?? undefined}
           onClose={handleDiaperSheetClose}
           onDone={handleDiaperDone}
@@ -588,6 +609,8 @@ export function App() {
             editingSleep?.id ?? (activeSleepTimer ? 'active-sleep' : 'new-sleep')
           }
           store={getDefaultEventStore()}
+          babyId={activeBabyId}
+          createdBy={activeUserId}
           activeTimer={activeSleepTimer}
           nowMs={nowMs}
           initialEvent={editingSleep ?? undefined}
@@ -600,6 +623,8 @@ export function App() {
         <FeedingSheet
           key={editingFeeding?.id ?? 'feeding-sheet'}
           store={getDefaultEventStore()}
+          babyId={activeBabyId}
+          createdBy={activeUserId}
           activeTimer={activeBreastTimer}
           lastUsedBreastSide={lastUsedBreastSide}
           nowMs={nowMs}
@@ -617,6 +642,8 @@ export function App() {
         <HealthSheet
           key={editingHealth?.id ?? 'health-sheet'}
           store={getDefaultEventStore()}
+          babyId={activeBabyId}
+          createdBy={activeUserId}
           growthHistory={growthHistory}
           initialEvent={editingHealth ?? undefined}
           onSelectGrowth={(item) => setEditingHealth(item)}

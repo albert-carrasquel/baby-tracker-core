@@ -42,6 +42,8 @@ export type HealthSheetResult =
 
 interface HealthSheetProps {
   readonly store: EventStore;
+  readonly babyId?: string;
+  readonly createdBy?: string;
   readonly growthHistory: readonly BabyEventOf<'health_growth'>[];
   readonly initialEvent?: EditableHealthEvent;
   readonly onSelectGrowth?: (event: BabyEventOf<'health_growth'>) => void;
@@ -61,6 +63,8 @@ function tabFromEvent(event?: EditableHealthEvent): HealthTab {
 
 export function HealthSheet({
   store,
+  babyId,
+  createdBy,
   growthHistory,
   initialEvent,
   onSelectGrowth,
@@ -145,7 +149,13 @@ export function HealthSheet({
           onDone({ action: 'updated' });
         } else {
           await store.saveNewEvent(
-            createTempEvent({ tempC: parsed, startedAt, note: shortNote }),
+            createTempEvent({
+              tempC: parsed,
+              startedAt,
+              note: shortNote,
+              babyId,
+              createdBy,
+            }),
           );
           onDone({ action: 'created', kind: 'health_temp' });
         }
@@ -170,7 +180,14 @@ export function HealthSheet({
           onDone({ action: 'updated' });
         } else {
           await store.saveNewEvent(
-            createMedEvent({ medName, dose, startedAt, note: shortNote }),
+            createMedEvent({
+              medName,
+              dose,
+              startedAt,
+              note: shortNote,
+              babyId,
+              createdBy,
+            }),
           );
           onDone({ action: 'created', kind: 'health_med' });
         }
@@ -202,6 +219,8 @@ export function HealthSheet({
               heightCm: h,
               startedAt,
               note: shortNote,
+              babyId,
+              createdBy,
             }),
           );
           onDone({ action: 'created', kind: 'health_growth' });
@@ -221,7 +240,9 @@ export function HealthSheet({
         );
         onDone({ action: 'updated' });
       } else {
-        await store.saveNewEvent(createNoteEvent({ text: noteText, startedAt }));
+        await store.saveNewEvent(
+          createNoteEvent({ text: noteText, startedAt, babyId, createdBy }),
+        );
         onDone({ action: 'created', kind: 'note' });
       }
     } catch {
