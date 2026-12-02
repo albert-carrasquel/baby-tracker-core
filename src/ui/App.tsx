@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { APP_METADATA, formatShellStatus } from '../domain/appInfo';
 import {
   getActiveEventsForLocalDate,
@@ -125,6 +125,12 @@ export function App() {
   const [authUser, setAuthUser] = useState<AuthUserInfo | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState(false);
+  const syncInFlightRef = useRef(false);
+  const syncQueuedRef = useRef<{ queued: boolean; forceFullPull: boolean }>({
+    queued: false,
+    forceFullPull: false,
+  });
   const [toast, setToast] = useState<string | null>(null);
 
   const loadLocalState = useCallback(async () => {
@@ -161,23 +167,42 @@ export function App() {
       if (!config || !authUser || !navigator.onLine) {
         return;
       }
-      const client = await getSupabaseClient();
-      if (!client) {
+      if (syncInFlightRef.current) {
+        syncQueuedRef.current = {
+          queued: true,
+          forceFullPull: syncQueuedRef.current.forceFullPull || forceFullPull,
+        };
         return;
       }
+
+      syncInFlightRef.current = true;
       setSyncing(true);
+      setSyncError(false);
+
+      let nextForceFullPull = forceFullPull;
       try {
+        const client = await getSupabaseClient();
+        if (!client) {
+          return;
+        }
         const store = getDefaultEventStore();
         const adapter = createSupabaseRemoteAdapter(client);
-        const result = await runSyncCycle(store, adapter, {
-          babyId: config.defaultBabyId,
-          lastSyncedAt: forceFullPull ? null : readLastSyncedAt(),
-        });
-        writeLastSyncedAt(result.nextLastSyncedAt);
-        await loadLocalState();
+
+        do {
+          syncQueuedRef.current = { queued: false, forceFullPull: false };
+          const result = await runSyncCycle(store, adapter, {
+            babyId: config.defaultBabyId,
+            lastSyncedAt: nextForceFullPull ? null : readLastSyncedAt(),
+          });
+          writeLastSyncedAt(result.nextLastSyncedAt);
+          await loadLocalState();
+          nextForceFullPull = syncQueuedRef.current.forceFullPull;
+        } while (syncQueuedRef.current.queued && navigator.onLine);
       } catch {
+        setSyncError(true);
         await loadLocalState();
       } finally {
+        syncInFlightRef.current = false;
         setSyncing(false);
       }
     },
@@ -229,6 +254,7 @@ export function App() {
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
         setNowMs(Date.now());
+        void syncWithRemote();
       }
     };
 
@@ -237,7 +263,7 @@ export function App() {
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [hasActiveTimer]);
+  }, [hasActiveTimer, syncWithRemote]);
 
   useEffect(() => {
     if (toast === null) return;
@@ -417,9 +443,11 @@ export function App() {
               : syncing
                 ? 'Sync…'
                 : authUser
-                  ? pendingCount > 0
-                    ? `Pend (${pendingCount})`
-                    : 'Sync ✓'
+                  ? syncError
+                    ? 'Sync !'
+                    : pendingCount > 0
+                      ? `Pend (${pendingCount})`
+                      : 'Sync ✓'
                   : 'Local'}
           </button>
 
@@ -662,6 +690,7 @@ export function App() {
           pendingCount={pendingCount}
           isOnline={isOnline}
           syncing={syncing}
+          syncError={syncError}
           onSyncNow={() => syncWithRemote(true)}
           onAuthChanged={async () => {
             await refreshAuthSession();

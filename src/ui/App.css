@@ -387,6 +387,9 @@ body {
 .sheet {
   width: 100%;
   max-width: 480px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--color-surface);
   color: var(--color-text);
   border-top-left-radius: 18px;

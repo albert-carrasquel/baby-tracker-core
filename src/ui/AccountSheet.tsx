@@ -18,6 +18,7 @@ interface AccountSheetProps {
   readonly pendingCount: number;
   readonly isOnline: boolean;
   readonly syncing: boolean;
+  readonly syncError: boolean;
   readonly onSyncNow: () => Promise<void>;
   readonly onAuthChanged: () => Promise<void>;
   readonly onClose: () => void;
@@ -29,6 +30,7 @@ export function AccountSheet({
   pendingCount,
   isOnline,
   syncing,
+  syncError,
   onSyncNow,
   onAuthChanged,
   onClose,
@@ -162,6 +164,12 @@ export function AccountSheet({
                 onChange={(e) => setPassword(e.target.value)}
               />
             </label>
+            {syncError && !error && (
+              <p className="sheet__error" role="alert">
+                No se pudo sincronizar. Verificá tu conexión e intentá de nuevo.
+              </p>
+            )}
+
             {error && (
               <p className="sheet__error" role="alert">
                 {error}
@@ -186,6 +194,12 @@ export function AccountSheet({
                 <strong>{pendingCount}</strong>
               </p>
             </div>
+
+            {syncError && !error && (
+              <p className="sheet__error" role="alert">
+                No se pudo sincronizar. Verificá tu conexión e intentá de nuevo.
+              </p>
+            )}
 
             {error && (
               <p className="sheet__error" role="alert">

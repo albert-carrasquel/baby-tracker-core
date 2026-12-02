@@ -67,11 +67,13 @@ create index if not exists idx_baby_events_baby_updated
 create index if not exists idx_baby_events_baby_started
   on public.baby_events (baby_id, started_at desc);
 
--- Enforce immutability of identity columns on UPDATE (prevents moving an event
--- across babies or forging created_by).
+-- Enforce immutability of identity columns and server-side LWW on UPDATE
+-- (prevents moving an event across babies, forging created_by, or overwriting
+-- a newer server version with a stale offline edit).
 create or replace function public.enforce_baby_event_immutability()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   if new.id <> old.id
@@ -80,6 +82,11 @@ begin
      or new.created_at <> old.created_at then
     raise exception 'Immutable columns (id, baby_id, created_by, created_at) cannot be modified';
   end if;
+
+  if new.updated_at < old.updated_at then
+    return old;
+  end if;
+
   return new;
 end;
 $$;

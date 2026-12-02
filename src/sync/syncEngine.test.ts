@@ -148,4 +148,62 @@ describe('syncEngine — migration, LWW conflict resolution, and offline-first s
     );
     expect(active.every((e) => e.syncStatus === 'synced')).toBe(true);
   });
+
+  it('overwrites stale local edit with newer server version after push + pull when server LWW keeps old', async () => {
+    const store = createInMemoryEventStore();
+    const base = createDiaperEvent({
+      diaperKind: 'pee',
+      babyId: REAL_BABY_ID,
+      createdBy: CAREGIVER_A,
+      now: new Date('2026-11-30T10:00:00.000Z'),
+    });
+
+    // Caregiver A edited offline at 10:05.
+    const staleLocal = updateDiaperEvent(base, {
+      diaperKind: 'poo',
+      now: new Date('2026-11-30T10:05:00.000Z'),
+    });
+    await store.putEvent(staleLocal);
+
+    // Server already has Caregiver B's newer edit at 10:10.
+    const newerServer = toRemoteBabyEvent(
+      updateDiaperEvent(base, {
+        diaperKind: 'both',
+        now: new Date('2026-11-30T10:10:00.000Z'),
+      }),
+    );
+    const serverDb = new Map<string, RemoteBabyEvent>([
+      [newerServer.id, newerServer],
+    ]);
+
+    // Simulate PostgreSQL server-side LWW trigger (if new.updated_at < old.updated_at return old).
+    const adapter: RemoteSyncAdapter = {
+      upsertEvents: async (events) => {
+        for (const incoming of events) {
+          const existing = serverDb.get(incoming.id);
+          if (
+            !existing ||
+            Date.parse(incoming.updatedAt) >= Date.parse(existing.updatedAt)
+          ) {
+            serverDb.set(incoming.id, incoming);
+          }
+        }
+      },
+      fetchEventsSince: async () => Array.from(serverDb.values()),
+    };
+
+    const result = await runSyncCycle(store, adapter, {
+      babyId: REAL_BABY_ID,
+      lastSyncedAt: '2026-11-30T10:00:00.000Z',
+    });
+
+    expect(result.pulledCount).toBe(1);
+    const reconciled = await store.getEventById(base.id);
+    expect(reconciled?.type).toBe('diaper');
+    if (reconciled?.type === 'diaper') {
+      expect(reconciled.payload.diaperKind).toBe('both');
+      expect(reconciled.updatedAt).toBe('2026-11-30T10:10:00.000Z');
+      expect(reconciled.syncStatus).toBe('synced');
+    }
+  });
 });
