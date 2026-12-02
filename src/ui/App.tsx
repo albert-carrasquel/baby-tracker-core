@@ -155,31 +155,34 @@ export function App() {
     }
   }, []);
 
-  const syncWithRemote = useCallback(async () => {
-    const config = getSupabaseConfig();
-    if (!config || !authUser || !navigator.onLine) {
-      return;
-    }
-    const client = await getSupabaseClient();
-    if (!client) {
-      return;
-    }
-    setSyncing(true);
-    try {
-      const store = getDefaultEventStore();
-      const adapter = createSupabaseRemoteAdapter(client);
-      const result = await runSyncCycle(store, adapter, {
-        babyId: config.defaultBabyId,
-        lastSyncedAt: readLastSyncedAt(),
-      });
-      writeLastSyncedAt(result.nextLastSyncedAt);
-      await loadLocalState();
-    } catch {
-      await loadLocalState();
-    } finally {
-      setSyncing(false);
-    }
-  }, [authUser, loadLocalState]);
+  const syncWithRemote = useCallback(
+    async (forceFullPull = false) => {
+      const config = getSupabaseConfig();
+      if (!config || !authUser || !navigator.onLine) {
+        return;
+      }
+      const client = await getSupabaseClient();
+      if (!client) {
+        return;
+      }
+      setSyncing(true);
+      try {
+        const store = getDefaultEventStore();
+        const adapter = createSupabaseRemoteAdapter(client);
+        const result = await runSyncCycle(store, adapter, {
+          babyId: config.defaultBabyId,
+          lastSyncedAt: forceFullPull ? null : readLastSyncedAt(),
+        });
+        writeLastSyncedAt(result.nextLastSyncedAt);
+        await loadLocalState();
+      } catch {
+        await loadLocalState();
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [authUser, loadLocalState],
+  );
 
   const refreshAuthSession = useCallback(async () => {
     const client = await getSupabaseClient();
@@ -659,7 +662,7 @@ export function App() {
           pendingCount={pendingCount}
           isOnline={isOnline}
           syncing={syncing}
-          onSyncNow={syncWithRemote}
+          onSyncNow={() => syncWithRemote(true)}
           onAuthChanged={async () => {
             await refreshAuthSession();
             await loadLocalState();

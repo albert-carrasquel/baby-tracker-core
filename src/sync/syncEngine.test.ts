@@ -54,6 +54,15 @@ describe('syncEngine — migration, LWW conflict resolution, and offline-first s
     expect(row.baby_id).toBe(REAL_BABY_ID);
     expect(fromSupabaseRow(row)).toEqual(remote);
 
+    // PostgreSQL timestamptz format (+00:00 and 6-digit microseconds) is normalized to Z.
+    const pgFormattedRow = {
+      ...row,
+      started_at: '2026-11-30T10:00:00+00:00',
+      created_at: '2026-11-30T10:00:00.000000+00:00',
+      updated_at: '2026-11-30T10:00:00+00:00',
+    };
+    expect(fromSupabaseRow(pgFormattedRow)).toEqual(remote);
+
     // Malformed remote row is safely rejected.
     expect(fromSupabaseRow({ id: 'bad', type: 'unknown' })).toBeNull();
   });

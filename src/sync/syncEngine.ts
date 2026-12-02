@@ -52,26 +52,50 @@ export function toSupabaseRow(event: RemoteBabyEvent): SupabaseBabyEventRow {
   };
 }
 
+function normalizePgTimestamp(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) {
+    return null;
+  }
+  return new Date(ms).toISOString();
+}
+
 /**
  * Maps a remote Supabase row into a strictly validated `RemoteBabyEvent`,
- * returning `null` if the row is malformed or fails security validation.
+ * normalizing PostgreSQL `timestamptz` strings (`+00:00` / microseconds) into
+ * canonical ISO UTC (`...Z`), and returning `null` if malformed.
  */
 export function fromSupabaseRow(row: unknown): RemoteBabyEvent | null {
   if (typeof row !== 'object' || row === null || Array.isArray(row)) {
     return null;
   }
   const r = row as Record<string, unknown>;
+  const startedAt = normalizePgTimestamp(r['started_at']);
+  const endedAt =
+    r['ended_at'] === null || r['ended_at'] === undefined
+      ? null
+      : normalizePgTimestamp(r['ended_at']);
+  const createdAt = normalizePgTimestamp(r['created_at']);
+  const updatedAt = normalizePgTimestamp(r['updated_at']);
+  const deletedAt =
+    r['deleted_at'] === null || r['deleted_at'] === undefined
+      ? null
+      : normalizePgTimestamp(r['deleted_at']);
+
   const candidate = {
     id: r['id'],
     babyId: r['baby_id'],
     type: r['type'],
-    startedAt: r['started_at'],
-    endedAt: r['ended_at'] ?? null,
+    startedAt,
+    endedAt,
     payload: r['payload'],
     createdBy: r['created_by'],
-    createdAt: r['created_at'],
-    updatedAt: r['updated_at'],
-    deletedAt: r['deleted_at'] ?? null,
+    createdAt,
+    updatedAt,
+    deletedAt,
     syncStatus: 'synced' as const,
   };
 
