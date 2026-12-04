@@ -90,3 +90,10 @@
   - Auditoria de tamano de bundle, cache offline completo en Service Worker y fluidez de render/scroll en viewport movil gama de entrada.
   - Auditoria final de seguridad: `npm audit` sin vulnerabilidades, verificacion de que solo existan paquetes oficiales en `package.json`, revision de que no haya secretos/PII en el historial/archivos versionados y validacion de RLS + bloqueo de signups en Supabase.
   - Suite Vitest completa + pruebas integrales de los 5 Criterios de Aceptacion y verificacion de ausencia de alcance v2+.
+
+### Slice 9: Menu "Mas" e Historico / Reportes (Diario, Semanal y Patrones Horarios)
+- **Requisitos cubiertos**: Sec. 3.6 (Menu `Mas`, consulta historica por dia/semana, filtros por categoria, horas exactas e intervalos entre eventos de la misma categoria), Sec. 4 (sin graficos clinicos complejos ni librerias externas), CA-3 (edicion y borrado desde el historico recalculando totales e indicadores).
+- **Alcance tecnico**:
+  - Modulo puro `src/domain/reports.ts` (cubierto con Vitest) para calcular: resumen diario por fecha local, resumen de ultimos 7 dias (totales, promedios y desglose diario), filtrado por categoria (`all`, `feeding`, `sleep`, `diaper`, `health`), extraccion de horas exactas e intervalos entre eventos consecutivos de la misma categoria.
+  - Boton `Mas` en la cabecera y `MoreSheet` extensible para futuras funciones secundarias.
+  - `HistorySheet` con selector de periodo (`Hoy`, `Ayer`, `7 dias`, fecha especifica), filtro por categoria, tarjetas de totales, chips de horarios del dia, lista detallada con intervalos `+Xh Ym` y acceso directo a edicion/borrado mediante los sheets existentes.

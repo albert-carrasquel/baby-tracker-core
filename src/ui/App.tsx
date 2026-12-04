@@ -60,6 +60,8 @@ import {
   type EditableHealthEvent,
   type HealthSheetResult,
 } from './HealthSheet';
+import { HistorySheet } from './HistorySheet';
+import { MoreSheet } from './MoreSheet';
 import { SleepSheet, type SleepSheetResult } from './SleepSheet';
 import './App.css';
 
@@ -122,6 +124,8 @@ export function App() {
   const [editingHealth, setEditingHealth] =
     useState<EditableHealthEvent | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUserInfo | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
@@ -454,6 +458,16 @@ export function App() {
           <button
             type="button"
             className="theme-toggle-btn"
+            aria-label="Más opciones"
+            onClick={() => setMoreOpen(true)}
+          >
+            <span aria-hidden="true">☰</span>
+            <span>Más</span>
+          </button>
+
+          <button
+            type="button"
+            className="theme-toggle-btn"
             aria-pressed={isNightMode}
             aria-label={
               isNightMode ? 'Desactivar modo noche' : 'Activar modo noche'
@@ -680,6 +694,24 @@ export function App() {
           onSelectGrowth={(item) => setEditingHealth(item)}
           onClose={handleHealthSheetClose}
           onDone={handleHealthDone}
+        />
+      )}
+
+      {moreOpen && (
+        <MoreSheet
+          onOpenHistory={() => setHistoryOpen(true)}
+          onClose={() => setMoreOpen(false)}
+        />
+      )}
+
+      {historyOpen && (
+        <HistorySheet
+          events={events}
+          onSelectDiaper={(diaper) => setEditingDiaper(diaper)}
+          onSelectSleep={(sleep) => setEditingSleep(sleep)}
+          onSelectFeeding={(feeding) => setEditingFeeding(feeding)}
+          onSelectHealth={(health) => setEditingHealth(health)}
+          onClose={() => setHistoryOpen(false)}
         />
       )}
 

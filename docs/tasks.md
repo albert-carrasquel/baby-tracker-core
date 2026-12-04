@@ -19,6 +19,7 @@
 | Slice 6 | Sec. 3.4 (Temperatura, Peso/Talla, Medicacion con `medName` y `dose`, Notas), Sec. 6 (`health_*`, `note`) | CA-3 |
 | Slice 7 | Sec. 2 y 2.1 (`@supabase/supabase-js` oficial + `npm audit`, RLS estricto sin politicas abiertas, `Disable Sign Ups`, BD sin `syncStatus` remoto, reasignacion de `babyId`/`createdBy` locales, cola sync, LWW por `updatedAt`/`deletedAt`), Sec. 6 | CA-2, CA-3, CA-4 |
 | Slice 8 | Sec. 1 (Samsung Galaxy A07, poca senal), Sec. 2.1 (auditoria de secretos, dependencias oficiales y `npm audit`), Sec. 4 (sin alcance v2+) | CA-1..CA-5 |
+| Slice 9 | Sec. 3.6 (Menu `Mas`, Historico/Reportes diario y semanal, filtros por categoria, horas exactas e intervalos entre eventos), Sec. 4 (sin librerias de charts) | CA-3 |
 
 ---
 
@@ -143,3 +144,15 @@
   - Ejecutar `npm audit` (0 vulnerabilidades), verificar que `package.json` contenga solo librerias oficiales aprobadas, revisar que no existan secretos/PII en archivos versionados y confirmar ausencia total de anuncios o features v2+.
   - *Cubre*: Sec. 1, Sec. 2.1, Sec. 4.
   - *Verificacion*: `npm audit` limpio, cero datos sensibles en Git, RLS verificado y app liviana/fluida 100% acotada al MVP.
+
+## Slice 9: Menu "Mas" e Historico / Reportes
+- [x] **S9-T1: Logica de dominio de reportes diarios, semanales e intervalos (`src/domain/reports.ts`)**
+  - Implementar funciones puras para resumen diario por fecha local (`YYYY-MM-DD`), resumen semanal (ultimos 7 dias con totales, promedios diarios y desglose por dia), filtro por categoria (`all`, `feeding`, `sleep`, `diaper`, `health`) y calculo de intervalos entre eventos consecutivos de la misma categoria.
+  - Excluir siempre eventos con `deletedAt !== null` y mantener 0 dependencias externas.
+  - *Cubre*: Sec. 3.6, Sec. 4, **CA-3**.
+  - *Verificacion*: suite Vitest en `src/domain/reports.test.ts` cubriendo totales diarios, promedios semanales, cambios de fecha local, filtros e intervalos entre eventos.
+- [x] **S9-T2: Menu `Mas` en cabecera y vista de `Historico y Reportes` (`MoreSheet` + `HistorySheet`)**
+  - Agregar boton `Mas` en la cabecera que abre `MoreSheet` extensible para features secundarias sin recargar el panel frontal.
+  - Implementar `HistorySheet` con atajos `Hoy`, `Ayer`, `7 dias`, selector nativo `<input type="date">`, filtro por categoria, resumen de totales, chips de horarios del dia, listado detallado con intervalos `+Xh Ym` y edicion/borrado reutilizando los sheets existentes.
+  - *Cubre*: Sec. 1 (una mano, Modo Noche, 360px), Sec. 3.6, **CA-3**.
+  - *Verificacion*: typecheck, Vitest y build limpios; verificacion visual/funcional de navegacion diaria, semanal, intervalos y edicion desde el historico.

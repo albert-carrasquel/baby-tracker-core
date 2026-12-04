@@ -69,6 +69,14 @@ Debe funcionar sin anuncios, con soporte online y offline ante poca senal, inter
 - Interruptor visible para activar y desactivar el Modo Noche en cualquier momento.
 - Modo Noche: fondo muy oscuro, alto contraste suave sin blancos brillantes ni destellos, pensado para entornos con poca luz.
 
+### 3.6. Menu "Mas" e Historico / Reportes
+- Boton `Mas` en la cabecera que abre un menu extensible para alojar funciones secundarias sin recargar el panel principal ni los 4 botones de registro rapido de la barra inferior.
+- Modulo de **Historico y Reportes** accesible desde `Mas`, operando 100% offline sobre los eventos locales activos (`deletedAt === null`) agrupados por fecha calendario local (`startedAt`):
+  - **Seleccion de periodo**: atajos rapidos (`Hoy`, `Ayer`, `7 dias`) y selector de fecha especifica (`YYYY-MM-DD`).
+  - **Filtro por categoria**: `Todos`, `Tomas`, `Sueno`, `Panales` y `Salud`.
+  - **Vista diaria**: totales del dia (tomas con cantidad, tiempo de pecho y ml; sueno total con siestas y nocturno; panales totales y por tipo; salud/notas), secuencia compacta de horas exactas del dia y listado cronologico detallado con el **intervalo respecto al evento anterior de la misma categoria** (ej. `+3 h 15 min`) para observar patrones, permitiendo abrir cualquier evento para editarlo o borrarlo.
+  - **Vista semanal (ultimos 7 dias)**: totales y promedios diarios del periodo junto con un desglose dia por dia que permite entrar al detalle de cualquier fecha.
+
 ## 4. Fuera de Alcance del MVP (v2+)
 - Prediccion algoritmica de sueno o alertas automaticas complejas.
 - Graficos clinicos avanzados o comparativas complejas de percentiles.
