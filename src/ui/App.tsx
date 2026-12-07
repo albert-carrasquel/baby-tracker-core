@@ -16,6 +16,7 @@ import {
   type ActiveBreastTimer,
 } from '../domain/feeding';
 import { getGrowthHistory } from '../domain/health';
+import type { BabyListItem } from '../domain/lists';
 import {
   SLEEP_KIND_ICONS,
   SLEEP_KIND_LABELS,
@@ -61,6 +62,7 @@ import {
   type HealthSheetResult,
 } from './HealthSheet';
 import { HistorySheet } from './HistorySheet';
+import { ListsSheet } from './ListsSheet';
 import { MoreSheet } from './MoreSheet';
 import { SleepSheet, type SleepSheetResult } from './SleepSheet';
 import './App.css';
@@ -103,6 +105,7 @@ export function App() {
   );
   const [theme, setTheme] = useState<ThemeMode>(getInitialThemeFromDomOrStorage);
   const [events, setEvents] = useState<BabyEvent[]>([]);
+  const [listItems, setListItems] = useState<BabyListItem[]>([]);
   const [activeSleepTimer, setActiveSleepTimer] =
     useState<ActiveSleepTimer | null>(null);
   const [activeBreastTimer, setActiveBreastTimer] =
@@ -126,6 +129,7 @@ export function App() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [listsOpen, setListsOpen] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUserInfo | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
@@ -140,13 +144,23 @@ export function App() {
   const loadLocalState = useCallback(async () => {
     const store = getDefaultEventStore();
     try {
-      const [active, pending, errored] = await Promise.all([
-        store.listActiveEvents(),
-        store.listEventsBySyncStatus('pending'),
-        store.listEventsBySyncStatus('error'),
-      ]);
+      const [active, pending, errored, activeLists, pendingLists, erroredLists] =
+        await Promise.all([
+          store.listActiveEvents(),
+          store.listEventsBySyncStatus('pending'),
+          store.listEventsBySyncStatus('error'),
+          store.listActiveListItems(),
+          store.listListItemsBySyncStatus('pending'),
+          store.listListItemsBySyncStatus('error'),
+        ]);
       setEvents(active);
-      setPendingCount(pending.length + errored.length);
+      setListItems(activeLists);
+      setPendingCount(
+        pending.length +
+          errored.length +
+          pendingLists.length +
+          erroredLists.length,
+      );
       setNowMs(Date.now());
     } catch {
       // Keep UI usable if IndexedDB is temporarily unavailable.
@@ -700,7 +714,22 @@ export function App() {
       {moreOpen && (
         <MoreSheet
           onOpenHistory={() => setHistoryOpen(true)}
+          onOpenLists={() => setListsOpen(true)}
           onClose={() => setMoreOpen(false)}
+        />
+      )}
+
+      {listsOpen && (
+        <ListsSheet
+          store={getDefaultEventStore()}
+          items={listItems}
+          babyId={activeBabyId}
+          createdBy={activeUserId}
+          onChanged={async () => {
+            await loadLocalState();
+            void syncWithRemote();
+          }}
+          onClose={() => setListsOpen(false)}
         />
       )}
 

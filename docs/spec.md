@@ -77,6 +77,12 @@ Debe funcionar sin anuncios, con soporte online y offline ante poca senal, inter
   - **Vista diaria**: totales del dia (tomas con cantidad, tiempo de pecho y ml; sueno total con siestas y nocturno; panales totales y por tipo; salud/notas), secuencia compacta de horas exactas del dia y listado cronologico detallado con el **intervalo respecto al evento anterior de la misma categoria** (ej. `+3 h 15 min`) para observar patrones, permitiendo abrir cualquier evento para editarlo o borrarlo.
   - **Vista semanal (ultimos 7 dias)**: totales y promedios diarios del periodo junto con un desglose dia por dia que permite entrar al detalle de cualquier fecha.
 
+### 3.7. Listas Compartidas (Compras y Pendientes)
+- Accesible desde el menu `Mas` sin recargar el panel principal.
+- Una sola vista con dos pestanas: **`Compras`** (`shopping`) y **`Pendientes`** (`todo`).
+- Permite crear items (titulo obligatorio y detalle/cantidad breve opcional), marcar o desmarcar como completado, editar, borrar logicamente (`deletedAt`) y limpiar todos los items completados de la pestana activa.
+- Opera 100% offline-first en IndexedDB (store dedicado, separado de `baby_events`) y se sincroniza entre los dos cuidadores en Supabase mediante LWW por `updatedAt` (incluyendo `deletedAt`) bajo las mismas reglas de RLS estricto por membresia en `baby_caregivers`.
+
 ## 4. Fuera de Alcance del MVP (v2+)
 - Prediccion algoritmica de sueno o alertas automaticas complejas.
 - Graficos clinicos avanzados o comparativas complejas de percentiles.
@@ -97,6 +103,18 @@ Debe funcionar sin anuncios, con soporte online y offline ante poca senal, inter
   - `startedAt`: string (ISO timestamp UTC)
   - `endedAt`: string | null (ISO timestamp UTC cuando aplica)
   - `payload`: objeto JSON especifico del tipo de evento (ej. `side`, `left`, `right` con intervalos `{ start, end: string | null }[]`, `amountMl`, `kind: 'nap' | 'night'` en `sleep`, `diaperKind`, `tempC`, `weightKg`, `heightCm`, `medName` y `dose` en `health_med`, `text`)
+  - `createdBy`: string (userId)
+  - `createdAt`: string (ISO timestamp UTC)
+  - `updatedAt`: string (ISO timestamp UTC)
+  - `deletedAt`: string | null (ISO timestamp UTC)
+  - `syncStatus`: `'synced' | 'pending' | 'error'` (exclusivo del almacenamiento local del cliente; no forma parte del esquema remoto de Supabase)
+- `BabyListItem` (separado de `BabyEvent`, para Sec. 3.7):
+  - `id`: string (UUID generado en cliente)
+  - `babyId`: string
+  - `listKind`: `'shopping' | 'todo'`
+  - `title`: string (texto corto validado, max. 160 caracteres)
+  - `note`: string | null (detalle/cantidad opcional, max. 240 caracteres)
+  - `completed`: boolean
   - `createdBy`: string (userId)
   - `createdAt`: string (ISO timestamp UTC)
   - `updatedAt`: string (ISO timestamp UTC)

@@ -188,3 +188,107 @@ create policy "events_update_caregiver"
         and bc.user_id = auth.uid()
     )
   );
+
+
+-- =====================================================================
+-- 4. baby_list_items (Slice 10: Shared Shopping & To-Do Lists)
+-- =====================================================================
+create table if not exists public.baby_list_items (
+  id uuid primary key,
+  baby_id uuid not null references public.babies(id) on delete cascade,
+  list_kind text not null check (list_kind in ('shopping', 'todo')),
+  title text not null check (char_length(btrim(title)) between 1 and 160),
+  note text check (note is null or char_length(note) <= 240),
+  completed boolean not null default false,
+  created_by uuid not null references auth.users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+    check (updated_at <= now() + interval '5 minutes'),
+  deleted_at timestamptz
+);
+
+create index if not exists idx_baby_list_items_baby_updated
+  on public.baby_list_items (baby_id, updated_at desc);
+
+alter table public.baby_list_items enable row level security;
+
+create or replace function public.enforce_baby_list_items_update_guard()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new.id <> old.id
+     or new.baby_id <> old.baby_id
+     or new.created_by <> old.created_by
+     or new.created_at <> old.created_at then
+    raise exception 'Immutable identity columns cannot be modified.';
+  end if;
+
+  if new.updated_at < old.updated_at then
+    return old;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_baby_list_items_update_guard on public.baby_list_items;
+create trigger trg_baby_list_items_update_guard
+  before update on public.baby_list_items
+  for each row
+  execute function public.enforce_baby_list_items_update_guard();
+
+revoke delete on public.baby_list_items from authenticated, anon;
+
+drop policy if exists "list_items_select_caregiver" on public.baby_list_items;
+create policy "list_items_select_caregiver"
+  on public.baby_list_items
+  for select
+  to authenticated
+  using (
+    exists (
+      select 1
+      from public.baby_caregivers bc
+      where bc.baby_id = baby_list_items.baby_id
+        and bc.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "list_items_insert_caregiver" on public.baby_list_items;
+create policy "list_items_insert_caregiver"
+  on public.baby_list_items
+  for insert
+  to authenticated
+  with check (
+    created_by = auth.uid()
+    and exists (
+      select 1
+      from public.baby_caregivers bc
+      where bc.baby_id = baby_list_items.baby_id
+        and bc.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "list_items_update_caregiver" on public.baby_list_items;
+create policy "list_items_update_caregiver"
+  on public.baby_list_items
+  for update
+  to authenticated
+  using (
+    exists (
+      select 1
+      from public.baby_caregivers bc
+      where bc.baby_id = baby_list_items.baby_id
+        and bc.user_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1
+      from public.baby_caregivers bc
+      where bc.baby_id = baby_list_items.baby_id
+        and bc.user_id = auth.uid()
+    )
+  );

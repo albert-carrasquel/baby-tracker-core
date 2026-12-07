@@ -14,6 +14,13 @@ import {
   type ActiveBreastTimer,
 } from '../domain/feeding';
 import {
+  isActiveListItem,
+  isValidBabyListItem,
+  sortListItems,
+  validateBabyListItem,
+  type BabyListItem,
+} from '../domain/lists';
+import {
   isValidActiveSleepTimer,
   type ActiveSleepTimer,
 } from '../domain/sleep';
@@ -94,6 +101,31 @@ export interface EventStore {
    * Removes the active breastfeeding timer after finishing or discarding it.
    */
   clearActiveBreastTimer(): Promise<void>;
+
+  /**
+   * Upserts a validated BabyListItem (shopping / todo).
+   */
+  putListItem(item: BabyListItem): Promise<BabyListItem>;
+
+  /**
+   * Lists all valid list items (including soft-deleted ones).
+   */
+  listAllListItems(): Promise<BabyListItem[]>;
+
+  /**
+   * Lists only active list items (`deletedAt === null`), incomplete first.
+   */
+  listActiveListItems(): Promise<BabyListItem[]>;
+
+  /**
+   * Lists valid list items matching a local `SyncStatus`.
+   */
+  listListItemsBySyncStatus(status: SyncStatus): Promise<BabyListItem[]>;
+
+  /**
+   * Clears all local list items (used in tests and explicit secure sign-out).
+   */
+  clearAllListItems(): Promise<void>;
 }
 
 export function sortEventsNewestFirst<T extends BabyEvent>(events: T[]): T[] {
@@ -127,6 +159,7 @@ export function createInMemoryEventStore(
   initialEvents: readonly BabyEvent[] = [],
 ): EventStore {
   const records = new Map<string, BabyEvent>();
+  const listRecords = new Map<string, BabyListItem>();
   let activeSleepTimer: ActiveSleepTimer | null = null;
   let activeBreastTimer: ActiveBreastTimer | null = null;
   for (const item of initialEvents) {
@@ -224,6 +257,37 @@ export function createInMemoryEventStore(
 
     clearActiveBreastTimer(): Promise<void> {
       activeBreastTimer = null;
+      return Promise.resolve();
+    },
+
+    putListItem(item: BabyListItem): Promise<BabyListItem> {
+      validateBabyListItem(item);
+      listRecords.set(item.id, structuredClone(item));
+      return Promise.resolve(structuredClone(item));
+    },
+
+    listAllListItems(): Promise<BabyListItem[]> {
+      const valid: BabyListItem[] = [];
+      for (const value of listRecords.values()) {
+        if (isValidBabyListItem(value)) {
+          valid.push(structuredClone(value));
+        }
+      }
+      return Promise.resolve(sortListItems(valid));
+    },
+
+    async listActiveListItems(): Promise<BabyListItem[]> {
+      const all = await this.listAllListItems();
+      return all.filter(isActiveListItem);
+    },
+
+    async listListItemsBySyncStatus(status: SyncStatus): Promise<BabyListItem[]> {
+      const all = await this.listAllListItems();
+      return all.filter((item) => item.syncStatus === status);
+    },
+
+    clearAllListItems(): Promise<void> {
+      listRecords.clear();
       return Promise.resolve();
     },
   };

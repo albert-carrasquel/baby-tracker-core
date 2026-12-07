@@ -20,6 +20,7 @@
 | Slice 7 | Sec. 2 y 2.1 (`@supabase/supabase-js` oficial + `npm audit`, RLS estricto sin politicas abiertas, `Disable Sign Ups`, BD sin `syncStatus` remoto, reasignacion de `babyId`/`createdBy` locales, cola sync, LWW por `updatedAt`/`deletedAt`), Sec. 6 | CA-2, CA-3, CA-4 |
 | Slice 8 | Sec. 1 (Samsung Galaxy A07, poca senal), Sec. 2.1 (auditoria de secretos, dependencias oficiales y `npm audit`), Sec. 4 (sin alcance v2+) | CA-1..CA-5 |
 | Slice 9 | Sec. 3.6 (Menu `Mas`, Historico/Reportes diario y semanal, filtros por categoria, horas exactas e intervalos entre eventos), Sec. 4 (sin librerias de charts) | CA-3 |
+| Slice 10 | Sec. 2.1 (validacion runtime, RLS estricto), Sec. 3.7 (Listas compartidas `Compras` y `Pendientes` en `Mas`), Sec. 6 (`BabyListItem`) | CA-2, CA-3, CA-4 |
 
 ---
 
@@ -156,3 +157,24 @@
   - Implementar `HistorySheet` con atajos `Hoy`, `Ayer`, `7 dias`, selector nativo `<input type="date">`, filtro por categoria, resumen de totales, chips de horarios del dia, listado detallado con intervalos `+Xh Ym` y edicion/borrado reutilizando los sheets existentes.
   - *Cubre*: Sec. 1 (una mano, Modo Noche, 360px), Sec. 3.6, **CA-3**.
   - *Verificacion*: typecheck, Vitest y build limpios; verificacion visual/funcional de navegacion diaria, semanal, intervalos y edicion desde el historico.
+
+## Slice 10: Listas Compartidas (`Compras` y `Pendientes`)
+- [x] **S10-T1: Contrato `BabyListItem`, validacion runtime y logica LWW (`src/domain/lists.ts`)**
+  - Definir `BabyListItem` (`listKind: 'shopping' | 'todo'`, `title`, `note`, `completed`, `deletedAt`, `syncStatus` local) con validacion estricta de tipos, longitudes y rechazo de claves peligrosas.
+  - Implementar funciones puras para crear, alternar `completed`, editar, borrar logicamente (`deletedAt`), limpiar completados y reconciliar por LWW (`updatedAt`).
+  - *Cubre*: Sec. 2.1, Sec. 3.7, Sec. 6 (`BabyListItem`).
+  - *Verificacion*: suite Vitest en `src/domain/lists.test.ts` pasando al 100%.
+- [x] **S10-T2: Persistencia offline en IndexedDB (`list_items` store)**
+  - Extender `IndexedDbEventStore` (o store dedicado) con upgrade de version seguro para persistir `BabyListItem` offline, listar activos/pendientes y limpiar al cerrar sesion.
+  - *Cubre*: Sec. 2, Sec. 2.1 (higiene en logout), **CA-2**.
+  - *Verificacion*: tests Vitest de persistencia, edicion, borrado logico y limpieza en logout.
+- [x] **S10-T3: UI de Listas (`ListsSheet`) integrada en `MoreSheet`**
+  - Agregar entrada `Listas (Compras y Pendientes)` en `MoreSheet`.
+  - Implementar `ListsSheet` con pestanas `Compras` | `Pendientes`, barra de alta rapida con una mano, checkboxes tactiles, edicion/borrado de items y boton "Limpiar completados", compatible con Modo Noche y 360px.
+  - *Cubre*: Sec. 1, Sec. 3.7, **CA-3**.
+  - *Verificacion*: typecheck, Vitest y build limpios.
+- [x] **S10-T4: Esquema SQL RLS (`baby_list_items`) y sincronizacion Supabase LWW**
+  - Agregar migracion SQL parametrizable para `baby_list_items` con RLS estricto (`baby_caregivers`, `created_by = auth.uid()`, inmutabilidad de identidad en `UPDATE`, guarda LWW, `CHECK` de longitudes/reloj futuro y bloqueo de `DELETE` fisico).
+  - Integrar push/pull LWW de `list_items` y reasignacion de `babyId`/`createdBy` locales en `syncEngine`.
+  - *Cubre*: Sec. 2, Sec. 2.1, Sec. 3.7, **CA-2**, **CA-4**.
+  - *Verificacion*: tests Vitest de sync LWW de listas + verificacion de build limpio.

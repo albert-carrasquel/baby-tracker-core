@@ -1064,3 +1064,163 @@ body {
   font-size: 0.78rem;
   color: var(--color-text-secondary);
 }
+
+/* --- Shared Lists (Slice 10) -------------------------------- */
+.lists-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.lists-add-form__row {
+  display: flex;
+  gap: 8px;
+}
+
+.lists-input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+  font-size: 0.9rem;
+}
+
+.lists-input--sm {
+  min-height: 36px;
+  font-size: 0.82rem;
+}
+
+.lists-add-btn {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  border: none;
+  background: var(--color-accent);
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.lists-add-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lists-clear-btn {
+  background: transparent;
+  border: none;
+  color: var(--color-accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.lists-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lists-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: 10px 12px;
+}
+
+.lists-item--done {
+  opacity: 0.6;
+}
+
+.lists-item--done .lists-item__title {
+  text-decoration: line-through;
+}
+
+.lists-check-btn {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 2px solid var(--color-accent);
+  background: transparent;
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.lists-check-btn[aria-pressed='true'] {
+  background: var(--color-accent);
+}
+
+.lists-item__body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.lists-item__title {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.lists-item__note {
+  font-size: 0.76rem;
+  color: var(--color-text-secondary);
+}
+
+.lists-edit-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-card);
+  padding: 10px 12px;
+}
+
+.lists-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.lists-secondary-btn,
+.lists-danger-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lists-danger-btn {
+  color: var(--color-danger, #d9534f);
+  border-color: var(--color-danger, #d9534f);
+}

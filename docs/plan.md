@@ -97,3 +97,11 @@
   - Modulo puro `src/domain/reports.ts` (cubierto con Vitest) para calcular: resumen diario por fecha local, resumen de ultimos 7 dias (totales, promedios y desglose diario), filtrado por categoria (`all`, `feeding`, `sleep`, `diaper`, `health`), extraccion de horas exactas e intervalos entre eventos consecutivos de la misma categoria.
   - Boton `Mas` en la cabecera y `MoreSheet` extensible para futuras funciones secundarias.
   - `HistorySheet` con selector de periodo (`Hoy`, `Ayer`, `7 dias`, fecha especifica), filtro por categoria, tarjetas de totales, chips de horarios del dia, lista detallada con intervalos `+Xh Ym` y acceso directo a edicion/borrado mediante los sheets existentes.
+
+### Slice 10: Listas Compartidas (`Compras` y `Pendientes`) Offline-First + Sync Supabase
+- **Requisitos cubiertos**: Sec. 2 y 2.1 (Offline-First, validacion estricta, RLS en Supabase sin politicas abiertas, LWW por `updatedAt`/`deletedAt`, 0 dependencias nuevas), Sec. 3.7 (Listas compartidas en `Mas`), Sec. 6 (`BabyListItem`).
+- **Alcance tecnico**:
+  - Contrato y validacion runtime `BabyListItem` en `src/domain/lists.ts` (cubierto con Vitest): alta, toggle `completed`, edicion, borrado logico (`deletedAt`), limpieza de completados y resolucion LWW por `updatedAt`.
+  - Store dedicado `list_items` en IndexedDB (upgrade limpio de version de BD) con lectura/escritura offline inmediata y limpieza en logout seguro.
+  - Vista `ListsSheet` accesible desde `MoreSheet` con 2 pestanas (`Compras` | `Pendientes`), carga rapida con una mano, checkboxes tactiles, edicion/borrado y boton "Limpiar completados".
+  - Migracion SQL `baby_list_items` en Supabase con RLS estricto (`baby_caregivers`, `created_by = auth.uid()`, inmutabilidad de identidad en `UPDATE`, guarda LWW y bloqueo de `DELETE` fisico) e integracion en el ciclo de sincronizacion existente.

@@ -5,8 +5,28 @@ import {
   type BabyEvent,
   type RemoteBabyEvent,
 } from '../domain/babyEvent';
+import {
+  isValidBabyListItem,
+  reconcileListItemLww,
+  type BabyListItem,
+} from '../domain/lists';
 import { nowIsoUtc } from '../domain/time';
 import type { EventStore } from '../storage';
+
+export interface SupabaseBabyListItemRow {
+  readonly id: string;
+  readonly baby_id: string;
+  readonly list_kind: string;
+  readonly title: string;
+  readonly note: string | null;
+  readonly completed: boolean;
+  readonly created_by: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}
+
+export type RemoteBabyListItem = Omit<BabyListItem, 'syncStatus'>;
 
 export interface SupabaseBabyEventRow {
   readonly id: string;
@@ -27,6 +47,67 @@ export interface RemoteSyncAdapter {
     babyId: string,
     sinceIso: string | null,
   ): Promise<RemoteBabyEvent[]>;
+  upsertListItems?(items: readonly RemoteBabyListItem[]): Promise<void>;
+  fetchListItemsSince?(
+    babyId: string,
+    sinceIso: string | null,
+  ): Promise<RemoteBabyListItem[]>;
+}
+
+export function toRemoteBabyListItem(item: BabyListItem): RemoteBabyListItem {
+  const { syncStatus: _localOnly, ...remote } = item;
+  return remote;
+}
+
+export function toSupabaseListItemRow(
+  item: RemoteBabyListItem,
+): SupabaseBabyListItemRow {
+  return {
+    id: item.id,
+    baby_id: item.babyId,
+    list_kind: item.listKind,
+    title: item.title,
+    note: item.note,
+    completed: item.completed,
+    created_by: item.createdBy,
+    created_at: item.createdAt,
+    updated_at: item.updatedAt,
+    deleted_at: item.deletedAt,
+  };
+}
+
+export function fromSupabaseListItemRow(
+  row: unknown,
+): RemoteBabyListItem | null {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) {
+    return null;
+  }
+  const r = row as Record<string, unknown>;
+  const createdAt = normalizePgTimestamp(r['created_at']);
+  const updatedAt = normalizePgTimestamp(r['updated_at']);
+  const deletedAt =
+    r['deleted_at'] === null || r['deleted_at'] === undefined
+      ? null
+      : normalizePgTimestamp(r['deleted_at']);
+
+  const candidate = {
+    id: r['id'],
+    babyId: r['baby_id'],
+    listKind: r['list_kind'],
+    title: r['title'],
+    note: r['note'] ?? null,
+    completed: r['completed'],
+    createdBy: r['created_by'],
+    createdAt,
+    updatedAt,
+    deletedAt,
+    syncStatus: 'synced' as const,
+  };
+
+  if (!isValidBabyListItem(candidate)) {
+    return null;
+  }
+  return toRemoteBabyListItem(candidate);
 }
 
 /**
@@ -134,6 +215,23 @@ export async function migrateLocalEventsToAccount(
     migrated += 1;
   }
 
+  const allListItems = await store.listAllListItems();
+  for (const item of allListItems) {
+    const needsBabyId = item.babyId === LOCAL_DEFAULT_BABY_ID;
+    const needsUserId = item.createdBy === LOCAL_DEFAULT_USER_ID;
+    if (!needsBabyId && !needsUserId) {
+      continue;
+    }
+    await store.putListItem({
+      ...item,
+      babyId: needsBabyId ? account.babyId : item.babyId,
+      createdBy: needsUserId ? account.userId : item.createdBy,
+      updatedAt: nowIsoUtc(account.now),
+      syncStatus: 'pending',
+    });
+    migrated += 1;
+  }
+
   return migrated;
 }
 
@@ -227,6 +325,53 @@ export async function runSyncCycle(
       Date.parse(remoteEvent.updatedAt) > Date.parse(maxRemoteUpdatedAt)
     ) {
       maxRemoteUpdatedAt = remoteEvent.updatedAt;
+    }
+  }
+
+  // Sync shared list items (Slice 10) when supported by the remote adapter.
+  if (remote.upsertListItems && remote.fetchListItemsSince) {
+    const pendingLists = await store.listListItemsBySyncStatus('pending');
+    const erroredLists = await store.listListItemsBySyncStatus('error');
+    const toPushLists = [...pendingLists, ...erroredLists];
+
+    if (toPushLists.length > 0) {
+      try {
+        await remote.upsertListItems(toPushLists.map(toRemoteBabyListItem));
+        for (const item of toPushLists) {
+          await store.putListItem({ ...item, syncStatus: 'synced' });
+        }
+        pushedCount += toPushLists.length;
+      } catch (err) {
+        for (const item of toPushLists) {
+          await store.putListItem({ ...item, syncStatus: 'error' });
+        }
+        throw err;
+      }
+    }
+
+    const remoteLists = await remote.fetchListItemsSince(
+      options.babyId,
+      options.lastSyncedAt,
+    );
+    const localLists = await store.listAllListItems();
+    const localListMap = new Map(localLists.map((item) => [item.id, item]));
+
+    for (const remoteItem of remoteLists) {
+      if (
+        maxRemoteUpdatedAt === null ||
+        Date.parse(remoteItem.updatedAt) > Date.parse(maxRemoteUpdatedAt)
+      ) {
+        maxRemoteUpdatedAt = remoteItem.updatedAt;
+      }
+      const localItem = localListMap.get(remoteItem.id) ?? null;
+      const merged = reconcileListItemLww(localItem, {
+        ...remoteItem,
+        syncStatus: 'synced',
+      });
+      if (merged.winner === 'remote') {
+        await store.putListItem(merged.item);
+        pulledCount += 1;
+      }
     }
   }
 

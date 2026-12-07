@@ -13,6 +13,13 @@ import {
   type ActiveBreastTimer,
 } from '../domain/feeding';
 import {
+  isActiveListItem,
+  isValidBabyListItem,
+  sortListItems,
+  validateBabyListItem,
+  type BabyListItem,
+} from '../domain/lists';
+import {
   isValidActiveSleepTimer,
   type ActiveSleepTimer,
 } from '../domain/sleep';
@@ -23,9 +30,10 @@ import {
 } from './eventStore';
 
 export const LOCAL_DB_NAME = 'baby-tracker-core-db';
-export const LOCAL_DB_VERSION = 3;
+export const LOCAL_DB_VERSION = 4;
 export const EVENTS_STORE_NAME = 'events';
 export const ACTIVE_TIMERS_STORE_NAME = 'active_timers';
+export const LIST_ITEMS_STORE_NAME = 'list_items';
 
 export const EVENT_INDEX_STARTED_AT = 'by_startedAt';
 export const EVENT_INDEX_TYPE = 'by_type';
@@ -65,6 +73,11 @@ function openEventsDatabase(
       }
       if (!db.objectStoreNames.contains(ACTIVE_TIMERS_STORE_NAME)) {
         db.createObjectStore(ACTIVE_TIMERS_STORE_NAME, {
+          keyPath: 'id',
+        });
+      }
+      if (!db.objectStoreNames.contains(LIST_ITEMS_STORE_NAME)) {
+        db.createObjectStore(LIST_ITEMS_STORE_NAME, {
           keyPath: 'id',
         });
       }
@@ -431,6 +444,90 @@ export class IndexedDbEventStore implements EventStore {
         reject(
           tx.error ?? new Error('IndexedDB breast timer delete tx aborted.'),
         );
+      };
+    });
+  }
+
+  public async putListItem(item: BabyListItem): Promise<BabyListItem> {
+    validateBabyListItem(item);
+    const db = await this.getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(LIST_ITEMS_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(LIST_ITEMS_STORE_NAME);
+      const request = store.put(item);
+
+      request.onerror = () => {
+        reject(request.error ?? new Error('IndexedDB list item put failed.'));
+      };
+      tx.oncomplete = () => {
+        resolve(item);
+      };
+      tx.onerror = () => {
+        reject(tx.error ?? new Error('IndexedDB list item tx failed.'));
+      };
+      tx.onabort = () => {
+        reject(tx.error ?? new Error('IndexedDB list item tx aborted.'));
+      };
+    });
+  }
+
+  public async listAllListItems(): Promise<BabyListItem[]> {
+    const db = await this.getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(LIST_ITEMS_STORE_NAME, 'readonly');
+      const store = tx.objectStore(LIST_ITEMS_STORE_NAME);
+      const request = store.getAll();
+
+      request.onsuccess = () => {
+        const raw = Array.isArray(request.result) ? request.result : [];
+        const valid: BabyListItem[] = [];
+        for (const entry of raw) {
+          if (isValidBabyListItem(entry)) {
+            valid.push(entry);
+          }
+        }
+        resolve(sortListItems(valid));
+      };
+      request.onerror = () => {
+        reject(
+          request.error ?? new Error('IndexedDB list items getAll failed.'),
+        );
+      };
+    });
+  }
+
+  public async listActiveListItems(): Promise<BabyListItem[]> {
+    const all = await this.listAllListItems();
+    return all.filter(isActiveListItem);
+  }
+
+  public async listListItemsBySyncStatus(
+    status: SyncStatus,
+  ): Promise<BabyListItem[]> {
+    const all = await this.listAllListItems();
+    return all.filter((item) => item.syncStatus === status);
+  }
+
+  public async clearAllListItems(): Promise<void> {
+    const db = await this.getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(LIST_ITEMS_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(LIST_ITEMS_STORE_NAME);
+      const request = store.clear();
+
+      request.onerror = () => {
+        reject(
+          request.error ?? new Error('IndexedDB list items clear failed.'),
+        );
+      };
+      tx.oncomplete = () => {
+        resolve();
+      };
+      tx.onerror = () => {
+        reject(tx.error ?? new Error('IndexedDB list items clear tx failed.'));
+      };
+      tx.onabort = () => {
+        reject(tx.error ?? new Error('IndexedDB list items clear tx aborted.'));
       };
     });
   }
