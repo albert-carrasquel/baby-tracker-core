@@ -16,6 +16,12 @@ import {
   type ActiveBreastTimer,
 } from '../domain/feeding';
 import { getGrowthHistory } from '../domain/health';
+import {
+  isFeedingOverdue,
+  persistFeedingAlertHours,
+  readFeedingAlertHours,
+  type BabyCareMilestone,
+} from '../domain/careSchedule';
 import type { BabyInventoryItem } from '../domain/inventory';
 import type { BabyListItem } from '../domain/lists';
 import {
@@ -55,6 +61,7 @@ import {
   writeLastSyncedAt,
 } from '../sync';
 import { AccountSheet, type AuthUserInfo } from './AccountSheet';
+import { CareMilestonesSheet } from './CareMilestonesSheet';
 import { DiaperSheet, type DiaperSheetResult } from './DiaperSheet';
 import {
   FeedingSheet,
@@ -113,6 +120,7 @@ export function App() {
   const [events, setEvents] = useState<BabyEvent[]>([]);
   const [listItems, setListItems] = useState<BabyListItem[]>([]);
   const [inventoryItems, setInventoryItems] = useState<BabyInventoryItem[]>([]);
+  const [careMilestones, setCareMilestones] = useState<BabyCareMilestone[]>([]);
   const [activeSleepTimer, setActiveSleepTimer] =
     useState<ActiveSleepTimer | null>(null);
   const [activeBreastTimer, setActiveBreastTimer] =
@@ -138,10 +146,17 @@ export function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [listsOpen, setListsOpen] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [careOpen, setCareOpen] = useState(false);
   const [birthDateKey, setBirthDateKey] = useState<string | null>(() =>
     readStoredBirthDate(
       typeof window !== 'undefined' ? window.localStorage : undefined,
     ),
+  );
+  const [feedingAlertHours, setFeedingAlertHours] = useState<number | null>(
+    () =>
+      readFeedingAlertHours(
+        typeof window !== 'undefined' ? window.localStorage : undefined,
+      ),
   );
   const [authUser, setAuthUser] = useState<AuthUserInfo | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
@@ -167,6 +182,9 @@ export function App() {
         activeInventory,
         pendingInventory,
         erroredInventory,
+        activeCare,
+        pendingCare,
+        erroredCare,
       ] = await Promise.all([
         store.listActiveEvents(),
         store.listEventsBySyncStatus('pending'),
@@ -177,17 +195,23 @@ export function App() {
         store.listActiveInventoryItems(),
         store.listInventoryItemsBySyncStatus('pending'),
         store.listInventoryItemsBySyncStatus('error'),
+        store.listActiveCareMilestones(),
+        store.listCareMilestonesBySyncStatus('pending'),
+        store.listCareMilestonesBySyncStatus('error'),
       ]);
       setEvents(active);
       setListItems(activeLists);
       setInventoryItems(activeInventory);
+      setCareMilestones(activeCare);
       setPendingCount(
         pending.length +
           errored.length +
           pendingLists.length +
           erroredLists.length +
           pendingInventory.length +
-          erroredInventory.length,
+          erroredInventory.length +
+          pendingCare.length +
+          erroredCare.length,
       );
       setNowMs(Date.now());
     } catch {
@@ -590,6 +614,14 @@ export function App() {
                   ? undefined
                   : feedingSummary.detail
               }
+              alert={
+                feedingSummary.state === 'recent' &&
+                isFeedingOverdue(
+                  feedingSummary.event.startedAt,
+                  nowMs,
+                  feedingAlertHours,
+                )
+              }
             />
             <StatusCard
               icon="🧷"
@@ -749,10 +781,34 @@ export function App() {
               next,
             );
           }}
+          feedingAlertHours={feedingAlertHours}
+          onChangeFeedingAlertHours={(hours) => {
+            setFeedingAlertHours(hours);
+            persistFeedingAlertHours(
+              typeof window !== 'undefined' ? window.localStorage : undefined,
+              hours,
+            );
+          }}
           onOpenHistory={() => setHistoryOpen(true)}
           onOpenLists={() => setListsOpen(true)}
           onOpenInventory={() => setInventoryOpen(true)}
+          onOpenCare={() => setCareOpen(true)}
           onClose={() => setMoreOpen(false)}
+        />
+      )}
+
+      {careOpen && (
+        <CareMilestonesSheet
+          store={getDefaultEventStore()}
+          items={careMilestones}
+          babyId={activeBabyId}
+          createdBy={activeUserId}
+          onChanged={async (msg) => {
+            await loadLocalState();
+            if (msg) setToast(msg);
+            void syncWithRemote();
+          }}
+          onClose={() => setCareOpen(false)}
         />
       )}
 
@@ -829,9 +885,12 @@ function StatusCard(props: {
   label: string;
   value: string;
   detail?: string;
+  alert?: boolean;
 }) {
   return (
-    <div className="status-card">
+    <div
+      className={`status-card${props.alert ? ' status-card--alert' : ''}`}
+    >
       <span className="status-card__icon" aria-hidden="true">
         {props.icon}
       </span>

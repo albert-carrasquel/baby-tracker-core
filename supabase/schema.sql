@@ -396,3 +396,108 @@ create policy "inventory_items_update_caregiver"
         and bc.user_id = auth.uid()
     )
   );
+
+
+-- =====================================================================
+-- 6. baby_care_milestones (Slice 13: Checkups & Vaccines Checklist)
+-- =====================================================================
+create table if not exists public.baby_care_milestones (
+  id uuid primary key,
+  baby_id uuid not null references public.babies(id) on delete cascade,
+  stage text not null check (char_length(btrim(stage)) between 1 and 40),
+  title text not null check (char_length(btrim(title)) between 1 and 160),
+  completed boolean not null default false,
+  completed_date text check (completed_date is null or completed_date ~ '^\d{4}-\d{2}-\d{2}$'),
+  note text check (note is null or char_length(note) <= 240),
+  created_by uuid not null references auth.users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+    check (updated_at <= now() + interval '5 minutes'),
+  deleted_at timestamptz
+);
+
+create index if not exists idx_baby_care_milestones_baby_updated
+  on public.baby_care_milestones (baby_id, updated_at desc);
+
+alter table public.baby_care_milestones enable row level security;
+
+create or replace function public.enforce_baby_care_milestones_update_guard()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new.id <> old.id
+     or new.baby_id <> old.baby_id
+     or new.created_by <> old.created_by
+     or new.created_at <> old.created_at then
+    raise exception 'Immutable identity columns cannot be modified.';
+  end if;
+
+  if new.updated_at < old.updated_at then
+    return old;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_baby_care_milestones_update_guard on public.baby_care_milestones;
+create trigger trg_baby_care_milestones_update_guard
+  before update on public.baby_care_milestones
+  for each row
+  execute function public.enforce_baby_care_milestones_update_guard();
+
+revoke delete on public.baby_care_milestones from authenticated, anon;
+
+drop policy if exists "care_milestones_select_caregiver" on public.baby_care_milestones;
+create policy "care_milestones_select_caregiver"
+  on public.baby_care_milestones
+  for select
+  to authenticated
+  using (
+    exists (
+      select 1
+      from public.baby_caregivers bc
+      where bc.baby_id = baby_care_milestones.baby_id
+        and bc.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "care_milestones_insert_caregiver" on public.baby_care_milestones;
+create policy "care_milestones_insert_caregiver"
+  on public.baby_care_milestones
+  for insert
+  to authenticated
+  with check (
+    created_by = auth.uid()
+    and exists (
+      select 1
+      from public.baby_caregivers bc
+      where bc.baby_id = baby_care_milestones.baby_id
+        and bc.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "care_milestones_update_caregiver" on public.baby_care_milestones;
+create policy "care_milestones_update_caregiver"
+  on public.baby_care_milestones
+  for update
+  to authenticated
+  using (
+    exists (
+      select 1
+      from public.baby_caregivers bc
+      where bc.baby_id = baby_care_milestones.baby_id
+        and bc.user_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1
+      from public.baby_caregivers bc
+      where bc.baby_id = baby_care_milestones.baby_id
+        and bc.user_id = auth.uid()
+    )
+  );

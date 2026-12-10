@@ -196,5 +196,5 @@
 - [x] **S12-T2: Configuracion de fecha de nacimiento + botones Copiar texto y Exportar PDF (`@media print`) en `HistorySheet`**
 
 ## Slice 13: Controles, Vacunas y Aviso Visual Suave
-- [ ] **S13-T1: Checklist de controles y vacunas (dominio, IndexedDB, SQL RLS y UI en `MoreSheet`)**
-- [ ] **S13-T2: Umbral configurable de aviso visual suave en tarjeta de Ultima toma**
+- [x] **S13-T1: Checklist de controles y vacunas (dominio, IndexedDB, SQL RLS y UI en `MoreSheet`)**
+- [x] **S13-T2: Umbral configurable de aviso visual suave en tarjeta de Ultima toma**

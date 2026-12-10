@@ -6,6 +6,11 @@ import {
   type RemoteBabyEvent,
 } from '../domain/babyEvent';
 import {
+  isValidBabyCareMilestone,
+  reconcileCareMilestoneLww,
+  type BabyCareMilestone,
+} from '../domain/careSchedule';
+import {
   isValidBabyInventoryItem,
   reconcileInventoryItemLww,
   type BabyInventoryItem,
@@ -48,6 +53,22 @@ export interface SupabaseBabyInventoryItemRow {
 
 export type RemoteBabyInventoryItem = Omit<BabyInventoryItem, 'syncStatus'>;
 
+export interface SupabaseBabyCareMilestoneRow {
+  readonly id: string;
+  readonly baby_id: string;
+  readonly stage: string;
+  readonly title: string;
+  readonly completed: boolean;
+  readonly completed_date: string | null;
+  readonly note: string | null;
+  readonly created_by: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}
+
+export type RemoteBabyCareMilestone = Omit<BabyCareMilestone, 'syncStatus'>;
+
 export interface SupabaseBabyEventRow {
   readonly id: string;
   readonly baby_id: string;
@@ -79,6 +100,73 @@ export interface RemoteSyncAdapter {
     babyId: string,
     sinceIso: string | null,
   ): Promise<RemoteBabyInventoryItem[]>;
+  upsertCareMilestones?(
+    items: readonly RemoteBabyCareMilestone[],
+  ): Promise<void>;
+  fetchCareMilestonesSince?(
+    babyId: string,
+    sinceIso: string | null,
+  ): Promise<RemoteBabyCareMilestone[]>;
+}
+
+export function toRemoteBabyCareMilestone(
+  item: BabyCareMilestone,
+): RemoteBabyCareMilestone {
+  const { syncStatus: _localOnly, ...remote } = item;
+  return remote;
+}
+
+export function toSupabaseCareMilestoneRow(
+  item: RemoteBabyCareMilestone,
+): SupabaseBabyCareMilestoneRow {
+  return {
+    id: item.id,
+    baby_id: item.babyId,
+    stage: item.stage,
+    title: item.title,
+    completed: item.completed,
+    completed_date: item.completedDate,
+    note: item.note,
+    created_by: item.createdBy,
+    created_at: item.createdAt,
+    updated_at: item.updatedAt,
+    deleted_at: item.deletedAt,
+  };
+}
+
+export function fromSupabaseCareMilestoneRow(
+  row: unknown,
+): RemoteBabyCareMilestone | null {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) {
+    return null;
+  }
+  const r = row as Record<string, unknown>;
+  const createdAt = normalizePgTimestamp(r['created_at']);
+  const updatedAt = normalizePgTimestamp(r['updated_at']);
+  const deletedAt =
+    r['deleted_at'] === null || r['deleted_at'] === undefined
+      ? null
+      : normalizePgTimestamp(r['deleted_at']);
+
+  const candidate = {
+    id: r['id'],
+    babyId: r['baby_id'],
+    stage: r['stage'],
+    title: r['title'],
+    completed: r['completed'],
+    completedDate: r['completed_date'] ?? null,
+    note: r['note'] ?? null,
+    createdBy: r['created_by'],
+    createdAt,
+    updatedAt,
+    deletedAt,
+    syncStatus: 'synced' as const,
+  };
+
+  if (!isValidBabyCareMilestone(candidate)) {
+    return null;
+  }
+  return toRemoteBabyCareMilestone(candidate);
 }
 
 export function toRemoteBabyInventoryItem(
@@ -334,6 +422,23 @@ export async function migrateLocalEventsToAccount(
     migrated += 1;
   }
 
+  const allCare = await store.listAllCareMilestones();
+  for (const item of allCare) {
+    const needsBabyId = item.babyId === LOCAL_DEFAULT_BABY_ID;
+    const needsUserId = item.createdBy === LOCAL_DEFAULT_USER_ID;
+    if (!needsBabyId && !needsUserId) {
+      continue;
+    }
+    await store.putCareMilestone({
+      ...item,
+      babyId: needsBabyId ? account.babyId : item.babyId,
+      createdBy: needsUserId ? account.userId : item.createdBy,
+      updatedAt: nowIsoUtc(account.now),
+      syncStatus: 'pending',
+    });
+    migrated += 1;
+  }
+
   return migrated;
 }
 
@@ -521,6 +626,55 @@ export async function runSyncCycle(
       });
       if (merged.winner === 'remote') {
         await store.putInventoryItem(merged.item);
+        pulledCount += 1;
+      }
+    }
+  }
+
+  // Sync care milestones (Slice 13) when supported by the remote adapter.
+  if (remote.upsertCareMilestones && remote.fetchCareMilestonesSince) {
+    const pendingCare = await store.listCareMilestonesBySyncStatus('pending');
+    const erroredCare = await store.listCareMilestonesBySyncStatus('error');
+    const toPushCare = [...pendingCare, ...erroredCare];
+
+    if (toPushCare.length > 0) {
+      try {
+        await remote.upsertCareMilestones(
+          toPushCare.map(toRemoteBabyCareMilestone),
+        );
+        for (const item of toPushCare) {
+          await store.putCareMilestone({ ...item, syncStatus: 'synced' });
+        }
+        pushedCount += toPushCare.length;
+      } catch (err) {
+        for (const item of toPushCare) {
+          await store.putCareMilestone({ ...item, syncStatus: 'error' });
+        }
+        throw err;
+      }
+    }
+
+    const remoteCare = await remote.fetchCareMilestonesSince(
+      options.babyId,
+      options.lastSyncedAt,
+    );
+    const localCare = await store.listAllCareMilestones();
+    const localCareMap = new Map(localCare.map((item) => [item.id, item]));
+
+    for (const remoteItem of remoteCare) {
+      if (
+        maxRemoteUpdatedAt === null ||
+        Date.parse(remoteItem.updatedAt) > Date.parse(maxRemoteUpdatedAt)
+      ) {
+        maxRemoteUpdatedAt = remoteItem.updatedAt;
+      }
+      const localItem = localCareMap.get(remoteItem.id) ?? null;
+      const merged = reconcileCareMilestoneLww(localItem, {
+        ...remoteItem,
+        syncStatus: 'synced',
+      });
+      if (merged.winner === 'remote') {
+        await store.putCareMilestone(merged.item);
         pulledCount += 1;
       }
     }

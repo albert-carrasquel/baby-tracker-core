@@ -14,6 +14,13 @@ import {
   type ActiveBreastTimer,
 } from '../domain/feeding';
 import {
+  isActiveCareMilestone,
+  isValidBabyCareMilestone,
+  sortCareMilestones,
+  validateBabyCareMilestone,
+  type BabyCareMilestone,
+} from '../domain/careSchedule';
+import {
   isActiveInventoryItem,
   isValidBabyInventoryItem,
   sortInventoryItems,
@@ -160,6 +167,14 @@ export interface EventStore {
    * Clears all local inventory items (used in tests and secure sign-out).
    */
   clearAllInventoryItems(): Promise<void>;
+
+  putCareMilestone(item: BabyCareMilestone): Promise<BabyCareMilestone>;
+  listAllCareMilestones(): Promise<BabyCareMilestone[]>;
+  listActiveCareMilestones(): Promise<BabyCareMilestone[]>;
+  listCareMilestonesBySyncStatus(
+    status: SyncStatus,
+  ): Promise<BabyCareMilestone[]>;
+  clearAllCareMilestones(): Promise<void>;
 }
 
 export function sortEventsNewestFirst<T extends BabyEvent>(events: T[]): T[] {
@@ -195,6 +210,7 @@ export function createInMemoryEventStore(
   const records = new Map<string, BabyEvent>();
   const listRecords = new Map<string, BabyListItem>();
   const inventoryRecords = new Map<string, BabyInventoryItem>();
+  const careRecords = new Map<string, BabyCareMilestone>();
   let activeSleepTimer: ActiveSleepTimer | null = null;
   let activeBreastTimer: ActiveBreastTimer | null = null;
   for (const item of initialEvents) {
@@ -356,6 +372,39 @@ export function createInMemoryEventStore(
 
     clearAllInventoryItems(): Promise<void> {
       inventoryRecords.clear();
+      return Promise.resolve();
+    },
+
+    putCareMilestone(item: BabyCareMilestone): Promise<BabyCareMilestone> {
+      validateBabyCareMilestone(item);
+      careRecords.set(item.id, structuredClone(item));
+      return Promise.resolve(structuredClone(item));
+    },
+
+    listAllCareMilestones(): Promise<BabyCareMilestone[]> {
+      const valid: BabyCareMilestone[] = [];
+      for (const value of careRecords.values()) {
+        if (isValidBabyCareMilestone(value)) {
+          valid.push(structuredClone(value));
+        }
+      }
+      return Promise.resolve(sortCareMilestones(valid));
+    },
+
+    async listActiveCareMilestones(): Promise<BabyCareMilestone[]> {
+      const all = await this.listAllCareMilestones();
+      return all.filter(isActiveCareMilestone);
+    },
+
+    async listCareMilestonesBySyncStatus(
+      status: SyncStatus,
+    ): Promise<BabyCareMilestone[]> {
+      const all = await this.listAllCareMilestones();
+      return all.filter((item) => item.syncStatus === status);
+    },
+
+    clearAllCareMilestones(): Promise<void> {
+      careRecords.clear();
       return Promise.resolve();
     },
   };

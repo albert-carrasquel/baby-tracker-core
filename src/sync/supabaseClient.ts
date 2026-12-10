@@ -1,9 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EventStore } from '../storage';
 import {
+  fromSupabaseCareMilestoneRow,
   fromSupabaseInventoryItemRow,
   fromSupabaseListItemRow,
   fromSupabaseRow,
+  toSupabaseCareMilestoneRow,
   toSupabaseInventoryItemRow,
   toSupabaseListItemRow,
   toSupabaseRow,
@@ -178,6 +180,45 @@ export function createSupabaseRemoteAdapter(
       }
       return valid;
     },
+
+    async upsertCareMilestones(items) {
+      if (items.length === 0) {
+        return;
+      }
+      const rows = items.map(toSupabaseCareMilestoneRow);
+      const { error } = await client
+        .from('baby_care_milestones')
+        .upsert(rows, { onConflict: 'id' });
+      if (error) {
+        throw new Error(error.message);
+      }
+    },
+
+    async fetchCareMilestonesSince(babyId, sinceIso) {
+      let query = client
+        .from('baby_care_milestones')
+        .select('*')
+        .eq('baby_id', babyId)
+        .order('updated_at', { ascending: true });
+
+      if (sinceIso !== null) {
+        query = query.gte('updated_at', sinceIso);
+      }
+
+      const { data, error } = await query;
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      const valid = [];
+      for (const row of data ?? []) {
+        const parsed = fromSupabaseCareMilestoneRow(row);
+        if (parsed !== null) {
+          valid.push(parsed);
+        }
+      }
+      return valid;
+    },
   };
 }
 
@@ -220,6 +261,7 @@ export async function performSecureSignOut(
     store.clearAllEvents(),
     store.clearAllListItems(),
     store.clearAllInventoryItems(),
+    store.clearAllCareMilestones(),
     store.clearActiveSleepTimer(),
     store.clearActiveBreastTimer(),
   ]);

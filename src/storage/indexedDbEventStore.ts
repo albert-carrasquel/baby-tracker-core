@@ -13,6 +13,13 @@ import {
   type ActiveBreastTimer,
 } from '../domain/feeding';
 import {
+  isActiveCareMilestone,
+  isValidBabyCareMilestone,
+  sortCareMilestones,
+  validateBabyCareMilestone,
+  type BabyCareMilestone,
+} from '../domain/careSchedule';
+import {
   isActiveInventoryItem,
   isValidBabyInventoryItem,
   sortInventoryItems,
@@ -37,11 +44,12 @@ import {
 } from './eventStore';
 
 export const LOCAL_DB_NAME = 'baby-tracker-core-db';
-export const LOCAL_DB_VERSION = 5;
+export const LOCAL_DB_VERSION = 6;
 export const EVENTS_STORE_NAME = 'events';
 export const ACTIVE_TIMERS_STORE_NAME = 'active_timers';
 export const LIST_ITEMS_STORE_NAME = 'list_items';
 export const INVENTORY_ITEMS_STORE_NAME = 'inventory_items';
+export const CARE_MILESTONES_STORE_NAME = 'care_milestones';
 
 export const EVENT_INDEX_STARTED_AT = 'by_startedAt';
 export const EVENT_INDEX_TYPE = 'by_type';
@@ -91,6 +99,11 @@ function openEventsDatabase(
       }
       if (!db.objectStoreNames.contains(INVENTORY_ITEMS_STORE_NAME)) {
         db.createObjectStore(INVENTORY_ITEMS_STORE_NAME, {
+          keyPath: 'id',
+        });
+      }
+      if (!db.objectStoreNames.contains(CARE_MILESTONES_STORE_NAME)) {
+        db.createObjectStore(CARE_MILESTONES_STORE_NAME, {
           keyPath: 'id',
         });
       }
@@ -627,6 +640,98 @@ export class IndexedDbEventStore implements EventStore {
       };
       tx.onabort = () => {
         reject(tx.error ?? new Error('IndexedDB inventory clear tx aborted.'));
+      };
+    });
+  }
+
+  public async putCareMilestone(
+    item: BabyCareMilestone,
+  ): Promise<BabyCareMilestone> {
+    validateBabyCareMilestone(item);
+    const db = await this.getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(CARE_MILESTONES_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(CARE_MILESTONES_STORE_NAME);
+      const request = store.put(item);
+
+      request.onerror = () => {
+        reject(
+          request.error ?? new Error('IndexedDB care milestone put failed.'),
+        );
+      };
+      tx.oncomplete = () => {
+        resolve(item);
+      };
+      tx.onerror = () => {
+        reject(tx.error ?? new Error('IndexedDB care milestone tx failed.'));
+      };
+      tx.onabort = () => {
+        reject(tx.error ?? new Error('IndexedDB care milestone tx aborted.'));
+      };
+    });
+  }
+
+  public async listAllCareMilestones(): Promise<BabyCareMilestone[]> {
+    const db = await this.getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(CARE_MILESTONES_STORE_NAME, 'readonly');
+      const store = tx.objectStore(CARE_MILESTONES_STORE_NAME);
+      const request = store.getAll();
+
+      request.onsuccess = () => {
+        const raw = Array.isArray(request.result) ? request.result : [];
+        const valid: BabyCareMilestone[] = [];
+        for (const entry of raw) {
+          if (isValidBabyCareMilestone(entry)) {
+            valid.push(entry);
+          }
+        }
+        resolve(sortCareMilestones(valid));
+      };
+      request.onerror = () => {
+        reject(
+          request.error ?? new Error('IndexedDB care milestones getAll failed.'),
+        );
+      };
+    });
+  }
+
+  public async listActiveCareMilestones(): Promise<BabyCareMilestone[]> {
+    const all = await this.listAllCareMilestones();
+    return all.filter(isActiveCareMilestone);
+  }
+
+  public async listCareMilestonesBySyncStatus(
+    status: SyncStatus,
+  ): Promise<BabyCareMilestone[]> {
+    const all = await this.listAllCareMilestones();
+    return all.filter((item) => item.syncStatus === status);
+  }
+
+  public async clearAllCareMilestones(): Promise<void> {
+    const db = await this.getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(CARE_MILESTONES_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(CARE_MILESTONES_STORE_NAME);
+      const request = store.clear();
+
+      request.onerror = () => {
+        reject(
+          request.error ?? new Error('IndexedDB care milestones clear failed.'),
+        );
+      };
+      tx.oncomplete = () => {
+        resolve();
+      };
+      tx.onerror = () => {
+        reject(
+          tx.error ?? new Error('IndexedDB care milestones clear tx failed.'),
+        );
+      };
+      tx.onabort = () => {
+        reject(
+          tx.error ?? new Error('IndexedDB care milestones clear tx aborted.'),
+        );
       };
     });
   }
