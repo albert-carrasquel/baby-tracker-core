@@ -13,6 +13,13 @@ import {
   type ActiveBreastTimer,
 } from '../domain/feeding';
 import {
+  isActiveInventoryItem,
+  isValidBabyInventoryItem,
+  sortInventoryItems,
+  validateBabyInventoryItem,
+  type BabyInventoryItem,
+} from '../domain/inventory';
+import {
   isActiveListItem,
   isValidBabyListItem,
   sortListItems,
@@ -30,10 +37,11 @@ import {
 } from './eventStore';
 
 export const LOCAL_DB_NAME = 'baby-tracker-core-db';
-export const LOCAL_DB_VERSION = 4;
+export const LOCAL_DB_VERSION = 5;
 export const EVENTS_STORE_NAME = 'events';
 export const ACTIVE_TIMERS_STORE_NAME = 'active_timers';
 export const LIST_ITEMS_STORE_NAME = 'list_items';
+export const INVENTORY_ITEMS_STORE_NAME = 'inventory_items';
 
 export const EVENT_INDEX_STARTED_AT = 'by_startedAt';
 export const EVENT_INDEX_TYPE = 'by_type';
@@ -78,6 +86,11 @@ function openEventsDatabase(
       }
       if (!db.objectStoreNames.contains(LIST_ITEMS_STORE_NAME)) {
         db.createObjectStore(LIST_ITEMS_STORE_NAME, {
+          keyPath: 'id',
+        });
+      }
+      if (!db.objectStoreNames.contains(INVENTORY_ITEMS_STORE_NAME)) {
+        db.createObjectStore(INVENTORY_ITEMS_STORE_NAME, {
           keyPath: 'id',
         });
       }
@@ -528,6 +541,92 @@ export class IndexedDbEventStore implements EventStore {
       };
       tx.onabort = () => {
         reject(tx.error ?? new Error('IndexedDB list items clear tx aborted.'));
+      };
+    });
+  }
+
+  public async putInventoryItem(
+    item: BabyInventoryItem,
+  ): Promise<BabyInventoryItem> {
+    validateBabyInventoryItem(item);
+    const db = await this.getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(INVENTORY_ITEMS_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(INVENTORY_ITEMS_STORE_NAME);
+      const request = store.put(item);
+
+      request.onerror = () => {
+        reject(
+          request.error ?? new Error('IndexedDB inventory item put failed.'),
+        );
+      };
+      tx.oncomplete = () => {
+        resolve(item);
+      };
+      tx.onerror = () => {
+        reject(tx.error ?? new Error('IndexedDB inventory item tx failed.'));
+      };
+      tx.onabort = () => {
+        reject(tx.error ?? new Error('IndexedDB inventory item tx aborted.'));
+      };
+    });
+  }
+
+  public async listAllInventoryItems(): Promise<BabyInventoryItem[]> {
+    const db = await this.getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(INVENTORY_ITEMS_STORE_NAME, 'readonly');
+      const store = tx.objectStore(INVENTORY_ITEMS_STORE_NAME);
+      const request = store.getAll();
+
+      request.onsuccess = () => {
+        const raw = Array.isArray(request.result) ? request.result : [];
+        const valid: BabyInventoryItem[] = [];
+        for (const entry of raw) {
+          if (isValidBabyInventoryItem(entry)) {
+            valid.push(entry);
+          }
+        }
+        resolve(sortInventoryItems(valid));
+      };
+      request.onerror = () => {
+        reject(
+          request.error ?? new Error('IndexedDB inventory getAll failed.'),
+        );
+      };
+    });
+  }
+
+  public async listActiveInventoryItems(): Promise<BabyInventoryItem[]> {
+    const all = await this.listAllInventoryItems();
+    return all.filter(isActiveInventoryItem);
+  }
+
+  public async listInventoryItemsBySyncStatus(
+    status: SyncStatus,
+  ): Promise<BabyInventoryItem[]> {
+    const all = await this.listAllInventoryItems();
+    return all.filter((item) => item.syncStatus === status);
+  }
+
+  public async clearAllInventoryItems(): Promise<void> {
+    const db = await this.getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(INVENTORY_ITEMS_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(INVENTORY_ITEMS_STORE_NAME);
+      const request = store.clear();
+
+      request.onerror = () => {
+        reject(request.error ?? new Error('IndexedDB inventory clear failed.'));
+      };
+      tx.oncomplete = () => {
+        resolve();
+      };
+      tx.onerror = () => {
+        reject(tx.error ?? new Error('IndexedDB inventory clear tx failed.'));
+      };
+      tx.onabort = () => {
+        reject(tx.error ?? new Error('IndexedDB inventory clear tx aborted.'));
       };
     });
   }

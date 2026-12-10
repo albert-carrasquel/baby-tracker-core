@@ -21,6 +21,9 @@
 | Slice 8 | Sec. 1 (Samsung Galaxy A07, poca senal), Sec. 2.1 (auditoria de secretos, dependencias oficiales y `npm audit`), Sec. 4 (sin alcance v2+) | CA-1..CA-5 |
 | Slice 9 | Sec. 3.6 (Menu `Mas`, Historico/Reportes diario y semanal, filtros por categoria, horas exactas e intervalos entre eventos), Sec. 4 (sin librerias de charts) | CA-3 |
 | Slice 10 | Sec. 2.1 (validacion runtime, RLS estricto), Sec. 3.7 (Listas compartidas `Compras` y `Pendientes` en `Mas`), Sec. 6 (`BabyListItem`) | CA-2, CA-3, CA-4 |
+| Slice 11 | Sec. 2.1 (validacion runtime, RLS estricto), Sec. 3.8 (Stock/Inventario + `+ A compras`), Sec. 6 (`BabyInventoryItem`) | CA-2, CA-3, CA-4 |
+| Slice 12 | Sec. 3.9 (Edad exacta del bebe, resumen copiable WhatsApp y PDF imprimible nativo) | CA-3 |
+| Slice 13 | Sec. 3.10 (Checklist controles/vacunas y aviso visual suave de toma) | CA-2, CA-3, CA-4 |
 
 ---
 
@@ -178,3 +181,20 @@
   - Integrar push/pull LWW de `list_items` y reasignacion de `babyId`/`createdBy` locales en `syncEngine`.
   - *Cubre*: Sec. 2, Sec. 2.1, Sec. 3.7, **CA-2**, **CA-4**.
   - *Verificacion*: tests Vitest de sync LWW de listas + verificacion de build limpio.
+
+## Slice 11: Stock / Inventario de Consumibles
+- [x] **S11-T1: Contrato `BabyInventoryItem`, validacion runtime y LWW (`src/domain/inventory.ts`)**
+  - Definir `BabyInventoryItem` (`name`, `quantity`, `unit`, `lowThreshold`, `deletedAt`, `syncStatus` local) con validacion estricta, ajuste `−`/`+`, deteccion de stock bajo y LWW por `updatedAt`.
+  - *Verificacion*: suite Vitest en `src/domain/inventory.test.ts`.
+- [x] **S11-T2: Store `inventory_items` en IndexedDB + SQL RLS `baby_inventory_items` + sync LWW**
+  - Upgrade IndexedDB a version 5 con `inventory_items` y limpieza en logout; agregar tabla `baby_inventory_items` con RLS estricto en `supabase/schema.sql` y push/pull LWW en `syncEngine` / `supabaseClient`.
+- [x] **S11-T3: UI `InventorySheet` en `MoreSheet` con boton `+ A compras`**
+  - Implementar `InventorySheet` con botones `−`/`+`, badge de stock bajo, alta/edicion/borrado y boton `+ A compras` que agrega el item a `Compras` en 1 toque.
+
+## Slice 12: Perfil del Bebe (Edad Exacta) y Reporte para Pediatra (Texto + PDF)
+- [ ] **S12-T1: Calculo de edad exacta y generador de resumen pediatrico (`src/domain/pediatricReport.ts` + Vitest)**
+- [ ] **S12-T2: Configuracion de fecha de nacimiento + botones Copiar texto y Exportar PDF (`@media print`) en `HistorySheet`**
+
+## Slice 13: Controles, Vacunas y Aviso Visual Suave
+- [ ] **S13-T1: Checklist de controles y vacunas (dominio, IndexedDB, SQL RLS y UI en `MoreSheet`)**
+- [ ] **S13-T2: Umbral configurable de aviso visual suave en tarjeta de Ultima toma**

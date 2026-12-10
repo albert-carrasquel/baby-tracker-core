@@ -14,6 +14,13 @@ import {
   type ActiveBreastTimer,
 } from '../domain/feeding';
 import {
+  isActiveInventoryItem,
+  isValidBabyInventoryItem,
+  sortInventoryItems,
+  validateBabyInventoryItem,
+  type BabyInventoryItem,
+} from '../domain/inventory';
+import {
   isActiveListItem,
   isValidBabyListItem,
   sortListItems,
@@ -126,6 +133,33 @@ export interface EventStore {
    * Clears all local list items (used in tests and explicit secure sign-out).
    */
   clearAllListItems(): Promise<void>;
+
+  /**
+   * Upserts a validated BabyInventoryItem.
+   */
+  putInventoryItem(item: BabyInventoryItem): Promise<BabyInventoryItem>;
+
+  /**
+   * Lists all valid inventory items (including soft-deleted ones).
+   */
+  listAllInventoryItems(): Promise<BabyInventoryItem[]>;
+
+  /**
+   * Lists only active inventory items (`deletedAt === null`), low-stock first.
+   */
+  listActiveInventoryItems(): Promise<BabyInventoryItem[]>;
+
+  /**
+   * Lists valid inventory items matching a local `SyncStatus`.
+   */
+  listInventoryItemsBySyncStatus(
+    status: SyncStatus,
+  ): Promise<BabyInventoryItem[]>;
+
+  /**
+   * Clears all local inventory items (used in tests and secure sign-out).
+   */
+  clearAllInventoryItems(): Promise<void>;
 }
 
 export function sortEventsNewestFirst<T extends BabyEvent>(events: T[]): T[] {
@@ -160,6 +194,7 @@ export function createInMemoryEventStore(
 ): EventStore {
   const records = new Map<string, BabyEvent>();
   const listRecords = new Map<string, BabyListItem>();
+  const inventoryRecords = new Map<string, BabyInventoryItem>();
   let activeSleepTimer: ActiveSleepTimer | null = null;
   let activeBreastTimer: ActiveBreastTimer | null = null;
   for (const item of initialEvents) {
@@ -288,6 +323,39 @@ export function createInMemoryEventStore(
 
     clearAllListItems(): Promise<void> {
       listRecords.clear();
+      return Promise.resolve();
+    },
+
+    putInventoryItem(item: BabyInventoryItem): Promise<BabyInventoryItem> {
+      validateBabyInventoryItem(item);
+      inventoryRecords.set(item.id, structuredClone(item));
+      return Promise.resolve(structuredClone(item));
+    },
+
+    listAllInventoryItems(): Promise<BabyInventoryItem[]> {
+      const valid: BabyInventoryItem[] = [];
+      for (const value of inventoryRecords.values()) {
+        if (isValidBabyInventoryItem(value)) {
+          valid.push(structuredClone(value));
+        }
+      }
+      return Promise.resolve(sortInventoryItems(valid));
+    },
+
+    async listActiveInventoryItems(): Promise<BabyInventoryItem[]> {
+      const all = await this.listAllInventoryItems();
+      return all.filter(isActiveInventoryItem);
+    },
+
+    async listInventoryItemsBySyncStatus(
+      status: SyncStatus,
+    ): Promise<BabyInventoryItem[]> {
+      const all = await this.listAllInventoryItems();
+      return all.filter((item) => item.syncStatus === status);
+    },
+
+    clearAllInventoryItems(): Promise<void> {
+      inventoryRecords.clear();
       return Promise.resolve();
     },
   };

@@ -6,6 +6,11 @@ import {
   type RemoteBabyEvent,
 } from '../domain/babyEvent';
 import {
+  isValidBabyInventoryItem,
+  reconcileInventoryItemLww,
+  type BabyInventoryItem,
+} from '../domain/inventory';
+import {
   isValidBabyListItem,
   reconcileListItemLww,
   type BabyListItem,
@@ -27,6 +32,21 @@ export interface SupabaseBabyListItemRow {
 }
 
 export type RemoteBabyListItem = Omit<BabyListItem, 'syncStatus'>;
+
+export interface SupabaseBabyInventoryItemRow {
+  readonly id: string;
+  readonly baby_id: string;
+  readonly name: string;
+  readonly quantity: number;
+  readonly unit: string | null;
+  readonly low_threshold: number | null;
+  readonly created_by: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}
+
+export type RemoteBabyInventoryItem = Omit<BabyInventoryItem, 'syncStatus'>;
 
 export interface SupabaseBabyEventRow {
   readonly id: string;
@@ -52,6 +72,71 @@ export interface RemoteSyncAdapter {
     babyId: string,
     sinceIso: string | null,
   ): Promise<RemoteBabyListItem[]>;
+  upsertInventoryItems?(
+    items: readonly RemoteBabyInventoryItem[],
+  ): Promise<void>;
+  fetchInventoryItemsSince?(
+    babyId: string,
+    sinceIso: string | null,
+  ): Promise<RemoteBabyInventoryItem[]>;
+}
+
+export function toRemoteBabyInventoryItem(
+  item: BabyInventoryItem,
+): RemoteBabyInventoryItem {
+  const { syncStatus: _localOnly, ...remote } = item;
+  return remote;
+}
+
+export function toSupabaseInventoryItemRow(
+  item: RemoteBabyInventoryItem,
+): SupabaseBabyInventoryItemRow {
+  return {
+    id: item.id,
+    baby_id: item.babyId,
+    name: item.name,
+    quantity: item.quantity,
+    unit: item.unit,
+    low_threshold: item.lowThreshold,
+    created_by: item.createdBy,
+    created_at: item.createdAt,
+    updated_at: item.updatedAt,
+    deleted_at: item.deletedAt,
+  };
+}
+
+export function fromSupabaseInventoryItemRow(
+  row: unknown,
+): RemoteBabyInventoryItem | null {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) {
+    return null;
+  }
+  const r = row as Record<string, unknown>;
+  const createdAt = normalizePgTimestamp(r['created_at']);
+  const updatedAt = normalizePgTimestamp(r['updated_at']);
+  const deletedAt =
+    r['deleted_at'] === null || r['deleted_at'] === undefined
+      ? null
+      : normalizePgTimestamp(r['deleted_at']);
+
+  const candidate = {
+    id: r['id'],
+    babyId: r['baby_id'],
+    name: r['name'],
+    quantity: r['quantity'],
+    unit: r['unit'] ?? null,
+    lowThreshold: r['low_threshold'] ?? null,
+    createdBy: r['created_by'],
+    createdAt,
+    updatedAt,
+    deletedAt,
+    syncStatus: 'synced' as const,
+  };
+
+  if (!isValidBabyInventoryItem(candidate)) {
+    return null;
+  }
+  return toRemoteBabyInventoryItem(candidate);
 }
 
 export function toRemoteBabyListItem(item: BabyListItem): RemoteBabyListItem {
@@ -232,6 +317,23 @@ export async function migrateLocalEventsToAccount(
     migrated += 1;
   }
 
+  const allInventory = await store.listAllInventoryItems();
+  for (const item of allInventory) {
+    const needsBabyId = item.babyId === LOCAL_DEFAULT_BABY_ID;
+    const needsUserId = item.createdBy === LOCAL_DEFAULT_USER_ID;
+    if (!needsBabyId && !needsUserId) {
+      continue;
+    }
+    await store.putInventoryItem({
+      ...item,
+      babyId: needsBabyId ? account.babyId : item.babyId,
+      createdBy: needsUserId ? account.userId : item.createdBy,
+      updatedAt: nowIsoUtc(account.now),
+      syncStatus: 'pending',
+    });
+    migrated += 1;
+  }
+
   return migrated;
 }
 
@@ -370,6 +472,55 @@ export async function runSyncCycle(
       });
       if (merged.winner === 'remote') {
         await store.putListItem(merged.item);
+        pulledCount += 1;
+      }
+    }
+  }
+
+  // Sync inventory items (Slice 11) when supported by the remote adapter.
+  if (remote.upsertInventoryItems && remote.fetchInventoryItemsSince) {
+    const pendingInv = await store.listInventoryItemsBySyncStatus('pending');
+    const erroredInv = await store.listInventoryItemsBySyncStatus('error');
+    const toPushInv = [...pendingInv, ...erroredInv];
+
+    if (toPushInv.length > 0) {
+      try {
+        await remote.upsertInventoryItems(
+          toPushInv.map(toRemoteBabyInventoryItem),
+        );
+        for (const item of toPushInv) {
+          await store.putInventoryItem({ ...item, syncStatus: 'synced' });
+        }
+        pushedCount += toPushInv.length;
+      } catch (err) {
+        for (const item of toPushInv) {
+          await store.putInventoryItem({ ...item, syncStatus: 'error' });
+        }
+        throw err;
+      }
+    }
+
+    const remoteInv = await remote.fetchInventoryItemsSince(
+      options.babyId,
+      options.lastSyncedAt,
+    );
+    const localInv = await store.listAllInventoryItems();
+    const localInvMap = new Map(localInv.map((item) => [item.id, item]));
+
+    for (const remoteItem of remoteInv) {
+      if (
+        maxRemoteUpdatedAt === null ||
+        Date.parse(remoteItem.updatedAt) > Date.parse(maxRemoteUpdatedAt)
+      ) {
+        maxRemoteUpdatedAt = remoteItem.updatedAt;
+      }
+      const localItem = localInvMap.get(remoteItem.id) ?? null;
+      const merged = reconcileInventoryItemLww(localItem, {
+        ...remoteItem,
+        syncStatus: 'synced',
+      });
+      if (merged.winner === 'remote') {
+        await store.putInventoryItem(merged.item);
         pulledCount += 1;
       }
     }

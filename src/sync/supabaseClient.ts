@@ -1,8 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EventStore } from '../storage';
 import {
+  fromSupabaseInventoryItemRow,
   fromSupabaseListItemRow,
   fromSupabaseRow,
+  toSupabaseInventoryItemRow,
   toSupabaseListItemRow,
   toSupabaseRow,
   type RemoteSyncAdapter,
@@ -137,6 +139,45 @@ export function createSupabaseRemoteAdapter(
       }
       return valid;
     },
+
+    async upsertInventoryItems(items) {
+      if (items.length === 0) {
+        return;
+      }
+      const rows = items.map(toSupabaseInventoryItemRow);
+      const { error } = await client
+        .from('baby_inventory_items')
+        .upsert(rows, { onConflict: 'id' });
+      if (error) {
+        throw new Error(error.message);
+      }
+    },
+
+    async fetchInventoryItemsSince(babyId, sinceIso) {
+      let query = client
+        .from('baby_inventory_items')
+        .select('*')
+        .eq('baby_id', babyId)
+        .order('updated_at', { ascending: true });
+
+      if (sinceIso !== null) {
+        query = query.gte('updated_at', sinceIso);
+      }
+
+      const { data, error } = await query;
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      const valid = [];
+      for (const row of data ?? []) {
+        const parsed = fromSupabaseInventoryItemRow(row);
+        if (parsed !== null) {
+          valid.push(parsed);
+        }
+      }
+      return valid;
+    },
   };
 }
 
@@ -178,6 +219,7 @@ export async function performSecureSignOut(
   await Promise.all([
     store.clearAllEvents(),
     store.clearAllListItems(),
+    store.clearAllInventoryItems(),
     store.clearActiveSleepTimer(),
     store.clearActiveBreastTimer(),
   ]);

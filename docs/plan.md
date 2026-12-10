@@ -105,3 +105,22 @@
   - Store dedicado `list_items` en IndexedDB (upgrade limpio de version de BD) con lectura/escritura offline inmediata y limpieza en logout seguro.
   - Vista `ListsSheet` accesible desde `MoreSheet` con 2 pestanas (`Compras` | `Pendientes`), carga rapida con una mano, checkboxes tactiles, edicion/borrado y boton "Limpiar completados".
   - Migracion SQL `baby_list_items` en Supabase con RLS estricto (`baby_caregivers`, `created_by = auth.uid()`, inmutabilidad de identidad en `UPDATE`, guarda LWW y bloqueo de `DELETE` fisico) e integracion en el ciclo de sincronizacion existente.
+
+### Slice 11: Stock / Inventario de Consumibles Offline-First + Conexión a Compras
+- **Requisitos cubiertos**: Sec. 2.1 (validacion runtime, RLS estricto, 0 dependencias), Sec. 3.8 (Stock con `−`/`+`, alerta stock bajo y boton `+ A compras`), Sec. 6 (`BabyInventoryItem`).
+- **Alcance tecnico**:
+  - Dominio `src/domain/inventory.ts` + Vitest (`BabyInventoryItem`, validacion estricta, ajuste de cantidad, deteccion de stock bajo y LWW por `updatedAt`).
+  - Store `inventory_items` en IndexedDB (upgrade a version 5) con limpieza en logout seguro.
+  - UI `InventorySheet` en `MoreSheet` con botones `−`/`+`, badge de stock bajo, alta/edicion/borrado y accion `+ A compras` que inserta en `list_items` (`shopping`).
+  - Tabla SQL `baby_inventory_items` con RLS estricto e integracion push/pull LWW en `syncEngine`.
+
+### Slice 12: Perfil del Bebe (Edad Exacta) + Reporte para Pediatra (Texto WhatsApp y PDF)
+- **Requisitos cubiertos**: Sec. 3.9 (fecha de nacimiento, edad exacta, texto copiable y PDF imprimible nativo sin librerias externas).
+- **Alcance tecnico**:
+  - Calculo puro de edad exacta (dias/semanas/meses) y formateador de resumen pediatrico en `src/domain/pediatricReport.ts` + Vitest.
+  - Persistencia de fecha de nacimiento en configuracion local/perfil y botones **Copiar texto** + **Exportar PDF** (`window.print()` + `@media print`) en `HistorySheet`.
+
+### Slice 13: Controles, Vacunas y Aviso Visual Suave de Toma
+- **Requisitos cubiertos**: Sec. 3.10 (checklist de vacunas/controles con fecha y resaltado discreto en Estado Actual).
+- **Alcance tecnico**:
+  - Checklist offline-first + sync LWW de controles/vacunas en `MoreSheet` y preferencia local de umbral de aviso suave para *Ultima toma*.

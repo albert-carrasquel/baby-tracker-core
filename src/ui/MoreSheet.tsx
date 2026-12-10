@@ -3,12 +3,14 @@ import { useEffect } from 'react';
 interface MoreSheetProps {
   readonly onOpenHistory: () => void;
   readonly onOpenLists: () => void;
+  readonly onOpenInventory: () => void;
   readonly onClose: () => void;
 }
 
 export function MoreSheet({
   onOpenHistory,
   onOpenLists,
+  onOpenInventory,
   onClose,
 }: MoreSheetProps) {
   useEffect(() => {
@@ -85,6 +87,28 @@ export function MoreSheet({
               <span className="more-menu__title">Listas</span>
               <span className="more-menu__desc">
                 Compras del bebé y pendientes compartidos
+              </span>
+            </div>
+            <span className="timeline-item__chevron" aria-hidden="true">
+              ›
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="more-menu__item"
+            onClick={() => {
+              onClose();
+              onOpenInventory();
+            }}
+          >
+            <span className="more-menu__icon" aria-hidden="true">
+              📦
+            </span>
+            <div className="more-menu__body">
+              <span className="more-menu__title">Stock</span>
+              <span className="more-menu__desc">
+                Pañales, fórmula y consumibles con envío rápido a Compras
               </span>
             </div>
             <span className="timeline-item__chevron" aria-hidden="true">

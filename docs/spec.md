@@ -83,10 +83,24 @@ Debe funcionar sin anuncios, con soporte online y offline ante poca senal, inter
 - Permite crear items (titulo obligatorio y detalle/cantidad breve opcional), marcar o desmarcar como completado, editar, borrar logicamente (`deletedAt`) y limpiar todos los items completados de la pestana activa.
 - Opera 100% offline-first en IndexedDB (store dedicado, separado de `baby_events`) y se sincroniza entre los dos cuidadores en Supabase mediante LWW por `updatedAt` (incluyendo `deletedAt`) bajo las mismas reglas de RLS estricto por membresia en `baby_caregivers`.
 
+### 3.8. Stock / Inventario de Consumibles (Slice 11)
+- Accesible desde `Mas`, separado de `baby_events`.
+- Permite llevar consumibles clave (pañales por talle, formula, toallitas, vitamina D, etc.) con cantidad actual, unidad corta opcional (ej. `paq.`, `latas`, `u.`), umbral de stock bajo opcional y botones tactiles `−` / `+`.
+- Incluye boton rapido **`+ A compras`** en 1 toque para enviar un consumible directamente a la pestana `Compras` de Listas (Sec. 3.7).
+- Opera 100% offline-first en IndexedDB (`inventory_items`) con sincronizacion LWW en Supabase (`baby_inventory_items`) bajo RLS estricto.
+
+### 3.9. Perfil del Bebe y Reporte para Pediatra (Texto + PDF) (Slice 12)
+- Configuracion de fecha de nacimiento del bebe para calcular y mostrar su edad exacta (dias / semanas / meses) en `Mas` y en reportes.
+- Desde `Historico y Reportes`, accion para **copiar resumen en texto** (listo para WhatsApp/consulta) y **exportar reporte en PDF** mediante vista imprimible nativa (`window.print()` + `@media print`, 0 dependencias externas) con totales, promedios, ultimas mediciones de crecimiento y notas recientes.
+
+### 3.10. Controles, Vacunas y Aviso Visual Suave (Slice 13)
+- Checklist simple de controles pediatricos y vacunas con estado, fecha de aplicacion y nota breve, accesible desde `Mas` (offline-first + sync LWW).
+- Umbral opcional configurable para resaltar discretamente la tarjeta de *Ultima toma* en Estado Actual cuando supera el tiempo elegido (sin notificaciones invasivas ni prediccion algoritmica).
+
 ## 4. Fuera de Alcance del MVP (v2+)
 - Prediccion algoritmica de sueno o alertas automaticas complejas.
 - Graficos clinicos avanzados o comparativas complejas de percentiles.
-- Integraciones externas (bots, wearables, exportaciones elaboradas).
+- Integraciones externas (bots, wearables, sincronizacion con sistemas de terceros).
 
 ## 5. Criterios de Aceptacion Clave
 1. Cronometros de lactancia y sueno calculan la duracion real por diferencia de marcas de tiempo (`startedAt` / `endedAt` en sueno y evento general, e intervalos `{ start, end }` por lado `left` / `right` en el `payload` de `feeding_breast`), sobreviviendo al cierre de la app o bloqueo de pantalla incluso con pausas.
@@ -108,6 +122,18 @@ Debe funcionar sin anuncios, con soporte online y offline ante poca senal, inter
   - `updatedAt`: string (ISO timestamp UTC)
   - `deletedAt`: string | null (ISO timestamp UTC)
   - `syncStatus`: `'synced' | 'pending' | 'error'` (exclusivo del almacenamiento local del cliente; no forma parte del esquema remoto de Supabase)
+- `BabyInventoryItem` (separado de `BabyEvent`, para Sec. 3.8):
+  - `id`: string (UUID generado en cliente)
+  - `babyId`: string
+  - `name`: string (max. 120 caracteres)
+  - `quantity`: number (entero >= 0, <= 9999)
+  - `unit`: string | null (ej. `'paq.'`, `'latas'`, max. 24 caracteres)
+  - `lowThreshold`: number | null (entero >= 0, <= 9999)
+  - `createdBy`: string (userId)
+  - `createdAt`: string (ISO timestamp UTC)
+  - `updatedAt`: string (ISO timestamp UTC)
+  - `deletedAt`: string | null (ISO timestamp UTC)
+  - `syncStatus`: `'synced' | 'pending' | 'error'` (solo local)
 - `BabyListItem` (separado de `BabyEvent`, para Sec. 3.7):
   - `id`: string (UUID generado en cliente)
   - `babyId`: string
@@ -120,3 +146,15 @@ Debe funcionar sin anuncios, con soporte online y offline ante poca senal, inter
   - `updatedAt`: string (ISO timestamp UTC)
   - `deletedAt`: string | null (ISO timestamp UTC)
   - `syncStatus`: `'synced' | 'pending' | 'error'` (exclusivo del almacenamiento local del cliente; no forma parte del esquema remoto de Supabase)
+- `BabyInventoryItem` (separado de `BabyEvent`, para Sec. 3.8):
+  - `id`: string (UUID generado en cliente)
+  - `babyId`: string
+  - `name`: string (max. 120 caracteres)
+  - `quantity`: number (entero >= 0, <= 9999)
+  - `unit`: string | null (ej. `'paq.'`, `'latas'`, max. 24 caracteres)
+  - `lowThreshold`: number | null (entero >= 0, <= 9999)
+  - `createdBy`: string (userId)
+  - `createdAt`: string (ISO timestamp UTC)
+  - `updatedAt`: string (ISO timestamp UTC)
+  - `deletedAt`: string | null (ISO timestamp UTC)
+  - `syncStatus`: `'synced' | 'pending' | 'error'` (solo local)
