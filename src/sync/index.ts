@@ -19,10 +19,12 @@ export {
 export {
   clearLastSyncedAt,
   createSupabaseRemoteAdapter,
+  fetchBabyBirthDate,
   getSupabaseClient,
   getSupabaseConfig,
   performSecureSignOut,
   readLastSyncedAt,
+  updateBabyBirthDate,
   writeLastSyncedAt,
   type SupabaseConfig,
 } from './supabaseClient';

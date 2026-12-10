@@ -54,10 +54,12 @@ import { formatLocalTimeHHMM, toLocalDateKey } from '../domain/time';
 import { getDefaultEventStore } from '../storage';
 import {
   createSupabaseRemoteAdapter,
+  fetchBabyBirthDate,
   getSupabaseClient,
   getSupabaseConfig,
   readLastSyncedAt,
   runSyncCycle,
+  updateBabyBirthDate,
   writeLastSyncedAt,
 } from '../sync';
 import { AccountSheet, type AuthUserInfo } from './AccountSheet';
@@ -265,6 +267,17 @@ export function App() {
             lastSyncedAt: nextForceFullPull ? null : readLastSyncedAt(),
           });
           writeLastSyncedAt(result.nextLastSyncedAt);
+          const remoteBirthDate = await fetchBabyBirthDate(
+            client,
+            config.defaultBabyId,
+          );
+          if (remoteBirthDate !== null) {
+            setBirthDateKey(remoteBirthDate);
+            persistBirthDate(
+              typeof window !== 'undefined' ? window.localStorage : undefined,
+              remoteBirthDate,
+            );
+          }
           await loadLocalState();
           nextForceFullPull = syncQueuedRef.current.forceFullPull;
         } while (syncQueuedRef.current.queued && navigator.onLine);
@@ -780,6 +793,21 @@ export function App() {
               typeof window !== 'undefined' ? window.localStorage : undefined,
               next,
             );
+            const config = getSupabaseConfig();
+            if (config && authUser && isOnline) {
+              void getSupabaseClient().then((client) => {
+                if (client) {
+                  return updateBabyBirthDate(
+                    client,
+                    config.defaultBabyId,
+                    next,
+                  ).catch(() => {
+                    // Keep local preference if offline or column not migrated yet.
+                  });
+                }
+                return undefined;
+              });
+            }
           }}
           feedingAlertHours={feedingAlertHours}
           onChangeFeedingAlertHours={(hours) => {

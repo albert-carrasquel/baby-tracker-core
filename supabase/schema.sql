@@ -501,3 +501,33 @@ create policy "care_milestones_update_caregiver"
         and bc.user_id = auth.uid()
     )
   );
+
+
+-- =====================================================================
+-- 7. babies.birth_date (Synced baby birth date for exact age & reports)
+-- =====================================================================
+alter table public.babies
+  add column if not exists birth_date text
+  check (birth_date is null or birth_date ~ '^\d{4}-\d{2}-\d{2}$');
+
+drop policy if exists "babies_update_caregiver" on public.babies;
+create policy "babies_update_caregiver"
+  on public.babies
+  for update
+  to authenticated
+  using (
+    exists (
+      select 1
+      from public.baby_caregivers bc
+      where bc.baby_id = babies.id
+        and bc.user_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1
+      from public.baby_caregivers bc
+      where bc.baby_id = babies.id
+        and bc.user_id = auth.uid()
+    )
+  );

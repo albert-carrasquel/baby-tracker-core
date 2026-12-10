@@ -1,4 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { persistFeedingAlertHours } from '../domain/careSchedule';
+import {
+  isValidBirthDateKey,
+  persistBirthDate,
+} from '../domain/pediatricReport';
 import type { EventStore } from '../storage';
 import {
   fromSupabaseCareMilestoneRow,
@@ -246,6 +251,40 @@ export function clearLastSyncedAt(): void {
   }
 }
 
+export async function fetchBabyBirthDate(
+  client: SupabaseClient,
+  babyId: string,
+): Promise<string | null> {
+  const { data, error } = await client
+    .from('babies')
+    .select('birth_date')
+    .eq('id', babyId)
+    .maybeSingle();
+
+  if (error || !data) {
+    return null;
+  }
+  const value = (data as Record<string, unknown>)['birth_date'];
+  return isValidBirthDateKey(value) ? value : null;
+}
+
+export async function updateBabyBirthDate(
+  client: SupabaseClient,
+  babyId: string,
+  birthDateKey: string | null,
+): Promise<void> {
+  if (birthDateKey !== null && !isValidBirthDateKey(birthDateKey)) {
+    throw new Error('Invalid birthDateKey.');
+  }
+  const { error } = await client
+    .from('babies')
+    .update({ birth_date: birthDateKey })
+    .eq('id', babyId);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
 /**
  * S7-T2 (Sec. 2.1): Signs out from Supabase Auth and wipes local sensitive
  * baby health/activity data from IndexedDB and sync metadata.
@@ -266,4 +305,7 @@ export async function performSecureSignOut(
     store.clearActiveBreastTimer(),
   ]);
   clearLastSyncedAt();
+  const storage = typeof window !== 'undefined' ? window.localStorage : undefined;
+  persistBirthDate(storage, null);
+  persistFeedingAlertHours(storage, null);
 }
