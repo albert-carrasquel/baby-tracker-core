@@ -19,6 +19,10 @@ import { getGrowthHistory } from '../domain/health';
 import type { BabyInventoryItem } from '../domain/inventory';
 import type { BabyListItem } from '../domain/lists';
 import {
+  persistBirthDate,
+  readStoredBirthDate,
+} from '../domain/pediatricReport';
+import {
   SLEEP_KIND_ICONS,
   SLEEP_KIND_LABELS,
   computeElapsedMs,
@@ -134,6 +138,11 @@ export function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [listsOpen, setListsOpen] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [birthDateKey, setBirthDateKey] = useState<string | null>(() =>
+    readStoredBirthDate(
+      typeof window !== 'undefined' ? window.localStorage : undefined,
+    ),
+  );
   const [authUser, setAuthUser] = useState<AuthUserInfo | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
@@ -732,6 +741,14 @@ export function App() {
 
       {moreOpen && (
         <MoreSheet
+          birthDateKey={birthDateKey}
+          onChangeBirthDate={(next) => {
+            setBirthDateKey(next);
+            persistBirthDate(
+              typeof window !== 'undefined' ? window.localStorage : undefined,
+              next,
+            );
+          }}
           onOpenHistory={() => setHistoryOpen(true)}
           onOpenLists={() => setListsOpen(true)}
           onOpenInventory={() => setInventoryOpen(true)}
@@ -771,6 +788,8 @@ export function App() {
       {historyOpen && (
         <HistorySheet
           events={events}
+          birthDateKey={birthDateKey}
+          onNotify={(msg) => setToast(msg)}
           onSelectDiaper={(diaper) => setEditingDiaper(diaper)}
           onSelectSleep={(sleep) => setEditingSleep(sleep)}
           onSelectFeeding={(feeding) => setEditingFeeding(feeding)}

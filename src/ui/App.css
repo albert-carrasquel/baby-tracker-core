@@ -1315,3 +1315,82 @@ body {
   cursor: pointer;
   touch-action: manipulation;
 }
+
+/* --- Baby Age & Pediatric Export / Print PDF (Slice 12) ----- */
+.baby-age-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.baby-age-card__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.baby-age-card__label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.baby-age-card__value {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.history-export-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.history-export-btn {
+  flex: 1 1 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.print-report {
+  display: none;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .print-report,
+  .print-report * {
+    visibility: visible;
+  }
+
+  .print-report {
+    display: block;
+    position: fixed;
+    inset: 0;
+    padding: 24px;
+    background: #ffffff;
+    color: #111111;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 13pt;
+    line-height: 1.5;
+    white-space: pre-wrap;
+  }
+}

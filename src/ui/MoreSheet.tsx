@@ -1,6 +1,10 @@
 import { useEffect } from 'react';
+import { formatBabyAge } from '../domain/pediatricReport';
+import { toLocalDateKey } from '../domain/time';
 
 interface MoreSheetProps {
+  readonly birthDateKey: string | null;
+  readonly onChangeBirthDate: (next: string | null) => void;
   readonly onOpenHistory: () => void;
   readonly onOpenLists: () => void;
   readonly onOpenInventory: () => void;
@@ -8,11 +12,15 @@ interface MoreSheetProps {
 }
 
 export function MoreSheet({
+  birthDateKey,
+  onChangeBirthDate,
   onOpenHistory,
   onOpenLists,
   onOpenInventory,
   onClose,
 }: MoreSheetProps) {
+  const todayKey = toLocalDateKey(new Date().toISOString());
+  const ageLabel = birthDateKey ? formatBabyAge(birthDateKey, todayKey) : null;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -47,6 +55,27 @@ export function MoreSheet({
           >
             ✕
           </button>
+        </div>
+
+        <div className="baby-age-card">
+          <div className="baby-age-card__info">
+            <span className="baby-age-card__label">👶 Edad del bebé</span>
+            <span className="baby-age-card__value">
+              {ageLabel ?? 'Configurá fecha de nacimiento'}
+            </span>
+          </div>
+          <label className="baby-age-card__picker">
+            <span className="sr-only">Fecha de nacimiento</span>
+            <input
+              type="date"
+              className="history-date-input"
+              max={todayKey}
+              value={birthDateKey ?? ''}
+              onChange={(e) =>
+                onChangeBirthDate(e.target.value ? e.target.value : null)
+              }
+            />
+          </label>
         </div>
 
         <div className="more-menu">

@@ -7,6 +7,7 @@ import {
   getLastBreastSide,
   sumIntervalsMs,
 } from '../domain/feeding';
+import { buildPediatricTextReport } from '../domain/pediatricReport';
 import {
   REPORT_CATEGORIES,
   REPORT_CATEGORY_LABELS,
@@ -32,6 +33,8 @@ type HistoryMode = 'day' | 'week';
 
 interface HistorySheetProps {
   readonly events: readonly BabyEvent[];
+  readonly birthDateKey?: string | null;
+  readonly onNotify?: (message: string) => void;
   readonly onSelectDiaper: (event: BabyEventOf<'diaper'>) => void;
   readonly onSelectSleep: (event: BabyEventOf<'sleep'>) => void;
   readonly onSelectFeeding: (event: EditableFeedingEvent) => void;
@@ -41,6 +44,8 @@ interface HistorySheetProps {
 
 export function HistorySheet({
   events,
+  birthDateKey,
+  onNotify,
   onSelectDiaper,
   onSelectSleep,
   onSelectFeeding,
@@ -71,6 +76,35 @@ export function HistorySheet({
     () => getWeeklyReport(events, todayKey),
     [events, todayKey],
   );
+
+  const pediatricText = useMemo(
+    () =>
+      buildPediatricTextReport({
+        events,
+        mode,
+        dateKey: selectedDateKey,
+        todayKey,
+        birthDateKey,
+      }),
+    [events, mode, selectedDateKey, todayKey, birthDateKey],
+  );
+
+  const handleCopyPediatricText = async () => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(pediatricText);
+        onNotify?.('Resumen copiado para WhatsApp');
+        return;
+      }
+    } catch {
+      // Fallback below.
+    }
+    onNotify?.('No se pudo copiar automáticamente');
+  };
+
+  const handlePrintPdf = () => {
+    window.print();
+  };
 
   const handleSelectEvent = (event: BabyEvent) => {
     if (event.type === 'diaper') {
@@ -208,6 +242,27 @@ export function HistorySheet({
             />
           </label>
         </div>
+
+        <div className="history-export-bar">
+          <button
+            type="button"
+            className="history-export-btn"
+            onClick={() => void handleCopyPediatricText()}
+          >
+            📋 Copiar para pediatra
+          </button>
+          <button
+            type="button"
+            className="history-export-btn"
+            onClick={handlePrintPdf}
+          >
+            🖨️ Exportar PDF
+          </button>
+        </div>
+
+        <pre className="print-report" aria-hidden="true">
+          {pediatricText}
+        </pre>
 
         {mode === 'day' ? (
           <div className="history-content">

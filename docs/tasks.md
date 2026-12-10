@@ -192,8 +192,8 @@
   - Implementar `InventorySheet` con botones `−`/`+`, badge de stock bajo, alta/edicion/borrado y boton `+ A compras` que agrega el item a `Compras` en 1 toque.
 
 ## Slice 12: Perfil del Bebe (Edad Exacta) y Reporte para Pediatra (Texto + PDF)
-- [ ] **S12-T1: Calculo de edad exacta y generador de resumen pediatrico (`src/domain/pediatricReport.ts` + Vitest)**
-- [ ] **S12-T2: Configuracion de fecha de nacimiento + botones Copiar texto y Exportar PDF (`@media print`) en `HistorySheet`**
+- [x] **S12-T1: Calculo de edad exacta y generador de resumen pediatrico (`src/domain/pediatricReport.ts` + Vitest)**
+- [x] **S12-T2: Configuracion de fecha de nacimiento + botones Copiar texto y Exportar PDF (`@media print`) en `HistorySheet`**
 
 ## Slice 13: Controles, Vacunas y Aviso Visual Suave
 - [ ] **S13-T1: Checklist de controles y vacunas (dominio, IndexedDB, SQL RLS y UI en `MoreSheet`)**
