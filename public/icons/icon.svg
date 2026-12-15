@@ -1,6 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Baby Tracker Core">
-  <rect width="128" height="128" rx="28" fill="#10151c" />
-  <circle cx="64" cy="64" r="36" fill="none" stroke="#8cb4ff" stroke-width="8" />
-  <circle cx="64" cy="54" r="10" fill="#8cb4ff" />
-  <path d="M44 82c5-9 12-13 20-13s15 4 20 13" fill="none" stroke="#8cb4ff" stroke-width="8" stroke-linecap="round" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f2557" />
+      <stop offset="100%" stop-color="#2563eb" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)" />
+  <circle cx="38" cy="42" r="14" fill="#e0f2fe" />
+  <circle cx="38" cy="42" r="7" fill="#93c5fd" />
+  <circle cx="90" cy="42" r="14" fill="#e0f2fe" />
+  <circle cx="90" cy="42" r="7" fill="#93c5fd" />
+  <circle cx="64" cy="68" r="32" fill="#f8fafc" />
+  <ellipse cx="64" cy="76" rx="14" ry="11" fill="#dbeafe" />
+  <circle cx="52" cy="62" r="3.5" fill="#1e3a8a" />
+  <circle cx="76" cy="62" r="3.5" fill="#1e3a8a" />
+  <ellipse cx="64" cy="72" rx="4.5" ry="3.2" fill="#1e3a8a" />
+  <path d="M58 79 Q64 84 70 79" fill="none" stroke="#1e3a8a" stroke-width="2.6" stroke-linecap="round" />
 </svg>
