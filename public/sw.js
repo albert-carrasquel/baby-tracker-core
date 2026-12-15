@@ -6,9 +6,9 @@ const CORE_SHELL_ASSETS = [
   '/index.html',
   '/manifest.webmanifest',
   '/theme-init.js',
-  '/icons/icon.svg',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
+  '/icons/icon-v2.svg',
+  '/icons/icon-192-v2.png',
+  '/icons/icon-512-v2.png',
 ];
 
 const BUILD_ASSETS = [] /*__PRECACHE_ASSETS__*/;

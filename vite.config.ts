@@ -79,6 +79,9 @@ function securityAndPwaPlugin(): Plugin {
         hash.update(readOptionalDistFile(distDir, 'index.html'));
         hash.update(readOptionalDistFile(distDir, 'theme-init.js'));
         hash.update(readOptionalDistFile(distDir, 'manifest.webmanifest'));
+        hash.update(readOptionalDistFile(distDir, 'icons/icon-192-v2.png'));
+        hash.update(readOptionalDistFile(distDir, 'icons/icon-512-v2.png'));
+        hash.update(readOptionalDistFile(distDir, 'icons/icon-v2.svg'));
         const versionHash = hash.digest('hex').slice(0, 10);
 
         const updated = swContent
